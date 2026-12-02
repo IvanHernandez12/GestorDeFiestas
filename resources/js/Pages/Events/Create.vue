@@ -11,10 +11,32 @@ let mapsLibraryPromise;
 </script>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
+
+const props = defineProps({
+    categoryColors: {
+        type: Array,
+        default: () => ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899'],
+    },
+});
+
+const colorLabels = {
+    '#3B82F6': 'Azul',
+    '#8B5CF6': 'Violeta',
+    '#10B981': 'Esmeralda',
+    '#F59E0B': 'Ámbar',
+    '#EC4899': 'Rosa',
+};
+
+const maxCategories = 5;
+const allowedCategoryColors = computed(() =>
+    props.categoryColors
+        .slice(0, maxCategories)
+        .map((hex) => ({ hex, label: colorLabels[hex] ?? hex })),
+);
 
 const form = reactive({
     name: '',
@@ -26,10 +48,13 @@ const form = reactive({
     venue_id: '',
 });
 
+let nextCategoryUid = 3;
 const guestCategories = ref([
-    { name: 'Categoría 1', guest_count: 0, priority: 1 },
-    { name: 'Categoría 2', guest_count: 0, priority: 2 },
+    { uid: 1, name: 'Categoría 1', guest_count: 0, priority: 1, color: '#3B82F6' },
+    { uid: 2, name: 'Categoría 2', guest_count: 0, priority: 2, color: '#8B5CF6' },
 ]);
+const budgetInput = ref(null);
+const formattedBudget = ref('');
 const venueSearch = ref('');
 const venues = ref([]);
 const selectedVenue = ref(null);
@@ -47,9 +72,56 @@ let searchTimer;
 let searchController;
 
 const tolucaCenter = { lat: 19.2826, lng: -99.6557 };
-const assignedGuestCount = computed(() => guestCategories.value.reduce((total, category) => total + Number(category.guest_count || 0), 0));
-const remainingGuestCount = computed(() => Math.max(0, Number(form.guest_count || 0) - assignedGuestCount.value));
-const categoriesFitGuestCount = computed(() => Number(form.guest_count) > 0 && assignedGuestCount.value <= Number(form.guest_count));
+const assignedGuestCount = computed(() =>
+    guestCategories.value.reduce((total, category) => total + Number(category.guest_count || 0), 0),
+);
+const remainingGuestCount = computed(() =>
+    Math.max(0, Number(form.guest_count || 0) - assignedGuestCount.value),
+);
+const categoriesFitGuestCount = computed(() =>
+    Number(form.guest_count) > 0 && assignedGuestCount.value <= Number(form.guest_count),
+);
+const canAddGuestCategory = computed(() =>
+    guestCategories.value.length < maxCategories
+    && Number(form.guest_count || 0) > 0
+    && remainingGuestCount.value > 0,
+);
+const hasEmptyCategoryName = computed(() =>
+    guestCategories.value.some((category) => !category.name.trim()),
+);
+const hasReservedCategoryName = computed(() =>
+    guestCategories.value.some((category) => ['categoría general', 'categoria general'].includes(category.name.trim().toLowerCase())),
+);
+const hasDuplicateCategoryNames = computed(() => {
+    const names = guestCategories.value
+        .map((category) => category.name.trim().toLowerCase())
+        .filter(Boolean);
+
+    return new Set(names).size !== names.length;
+});
+const hasEmptyCategoryCount = computed(() =>
+    guestCategories.value.some((category) => Number(category.guest_count || 0) < 1),
+);
+const hasInvalidCategoryColor = computed(() => {
+    const validHexes = allowedCategoryColors.value.map((color) => color.hex);
+
+    return guestCategories.value.some((category) => !validHexes.includes(category.color));
+});
+const hasDuplicateCategoryColors = computed(() => {
+    const colors = guestCategories.value.map((category) => category.color).filter(Boolean);
+
+    return new Set(colors).size !== colors.length;
+});
+const areCategoriesValid = computed(() =>
+    guestCategories.value.length <= maxCategories
+    && categoriesFitGuestCount.value
+    && !hasEmptyCategoryName.value
+    && !hasReservedCategoryName.value
+    && !hasDuplicateCategoryNames.value
+    && !hasEmptyCategoryCount.value
+    && !hasInvalidCategoryColor.value
+    && !hasDuplicateCategoryColors.value,
+);
 const minimumEventDate = (() => {
     const date = new Date();
     date.setDate(date.getDate() + 15);
@@ -57,22 +129,211 @@ const minimumEventDate = (() => {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 })();
 
+function nextCategoryDefaultName() {
+    const usedNames = new Set(
+        guestCategories.value.map((category) => category.name.trim().toLowerCase()),
+    );
+    let number = 1;
+
+    while (usedNames.has(`categoría ${number}`)) {
+        number++;
+    }
+
+    return `Categoría ${number}`;
+}
+
+function nextAvailableCategoryColor() {
+    const usedColors = new Set(guestCategories.value.map((category) => category.color));
+
+    return allowedCategoryColors.value.find((color) => !usedColors.has(color.hex))?.hex
+        ?? allowedCategoryColors.value[guestCategories.value.length % allowedCategoryColors.value.length].hex;
+}
+
 function addGuestCategory() {
+    if (!canAddGuestCategory.value) {
+        return;
+    }
+
     guestCategories.value.push({
-        name: `Categoría ${guestCategories.value.length + 1}`,
-        guest_count: 0,
+        uid: nextCategoryUid++,
+        name: nextCategoryDefaultName(),
+        guest_count: 1,
         priority: guestCategories.value.length + 1,
+        color: nextAvailableCategoryColor(),
     });
 }
 
 function removeGuestCategory(index) {
-    if (index > 1) {
-        guestCategories.value.splice(index, 1);
+    guestCategories.value.splice(index, 1);
 
-        guestCategories.value.forEach((category, categoryIndex) => {
-            category.name = `Categoría ${categoryIndex + 1}`;
-        });
+    guestCategories.value.forEach((category, categoryIndex) => {
+        category.priority = categoryIndex + 1;
+    });
+}
+
+function categoryUsingColor(targetCategory, hex) {
+    return guestCategories.value.find(
+        (category) => category.uid !== targetCategory.uid && category.color === hex,
+    ) ?? null;
+}
+
+function isColorUsedByOtherCategory(targetCategory, hex) {
+    return categoryUsingColor(targetCategory, hex) !== null;
+}
+
+function selectCategoryColor(category, hex) {
+    if (
+        allowedCategoryColors.value.some((color) => color.hex === hex)
+        && !isColorUsedByOtherCategory(category, hex)
+    ) {
+        category.color = hex;
     }
+}
+
+function blockNonNumericKeydown(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+
+    const allowedControlKeys = [
+        'Backspace',
+        'Delete',
+        'Tab',
+        'Escape',
+        'Enter',
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowDown',
+        'Home',
+        'End',
+    ];
+
+    if (allowedControlKeys.includes(event.key)) {
+        return;
+    }
+
+    if (!/^\d$/.test(event.key)) {
+        event.preventDefault();
+    }
+}
+
+function handleIntegerPaste(event) {
+    const pastedText = event.clipboardData?.getData('text') ?? '';
+
+    if (!/^\d+$/.test(pastedText.trim())) {
+        event.preventDefault();
+    }
+}
+
+function handleGuestCountInput(event) {
+    const digits = event.target.value.replace(/\D+/g, '').replace(/^0+/, '').slice(0, 6);
+    form.guest_count = digits;
+    event.target.value = digits;
+}
+
+function handleCategoryGuestCountInput(category, event) {
+    const digits = event.target.value.replace(/\D+/g, '').replace(/^0+/, '').slice(0, 6);
+    category.guest_count = digits ? Number(digits) : 0;
+    event.target.value = digits;
+}
+
+function syncCategoryGuestCountOnBlur(category, event) {
+    event.target.value = String(Number(category.guest_count || 0));
+}
+
+function formatThousands(digits) {
+    if (!digits) {
+        return '';
+    }
+
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function applyFormattedBudget(rawValue, digitsBeforeCaret, inputEl) {
+    const digits = rawValue.replace(/\D+/g, '').replace(/^0+/, '').slice(0, 9);
+    const formatted = formatThousands(digits);
+
+    form.total_budget = digits;
+    formattedBudget.value = formatted;
+
+    if (inputEl) {
+        inputEl.value = formatted;
+    }
+
+    nextTick(() => {
+        const target = budgetInput.value;
+
+        if (!target || document.activeElement !== target) {
+            return;
+        }
+
+        if (digitsBeforeCaret <= 0) {
+            target.setSelectionRange(0, 0);
+
+            return;
+        }
+
+        let seenDigits = 0;
+        let newCaretPosition = formatted.length;
+
+        for (let index = 0; index < formatted.length; index++) {
+            if (/\d/.test(formatted[index])) {
+                seenDigits++;
+            }
+
+            if (seenDigits === digitsBeforeCaret) {
+                newCaretPosition = index + 1;
+                break;
+            }
+        }
+
+        target.setSelectionRange(newCaretPosition, newCaretPosition);
+    });
+}
+
+function handleBudgetKeydown(event) {
+    const input = event.target;
+
+    if (
+        event.key === 'Backspace'
+        && !event.ctrlKey
+        && !event.metaKey
+        && !event.altKey
+        && input.selectionStart === input.selectionEnd
+        && input.selectionStart > 0
+        && input.value[input.selectionStart - 1] === ','
+    ) {
+        event.preventDefault();
+        const caret = input.selectionStart;
+        const leftDigits = input.value.slice(0, caret - 1).replace(/\D+/g, '');
+        const rightDigits = input.value.slice(caret).replace(/\D+/g, '');
+        const nextRaw = `${leftDigits.slice(0, -1)}${rightDigits}`;
+        const digitsBeforeCaret = Math.max(0, leftDigits.length - 1);
+
+        applyFormattedBudget(nextRaw, digitsBeforeCaret, input);
+
+        return;
+    }
+
+    blockNonNumericKeydown(event);
+}
+
+function handleBudgetPaste(event) {
+    const pastedText = event.clipboardData?.getData('text') ?? '';
+
+    if (!/^[\d,\s]+$/.test(pastedText.trim())) {
+        event.preventDefault();
+    }
+}
+
+function handleBudgetInput(event) {
+    const input = event.target;
+    const rawValue = input.value;
+    const selectionStart = input.selectionStart ?? rawValue.length;
+    const digitsBeforeCaret = rawValue.slice(0, selectionStart).replace(/\D+/g, '').length;
+
+    applyFormattedBudget(rawValue, digitsBeforeCaret, input);
 }
 
 function getXsrfToken() {
@@ -188,13 +449,31 @@ async function initializeMap() {
 }
 
 async function submitEvent() {
-    if (isSubmitting.value || hasCreatedEvent.value) {
+    if (isSubmitting.value || hasCreatedEvent.value || !areCategoriesValid.value) {
+        return;
+    }
+
+    errors.value = {};
+    errorMessage.value = '';
+
+    const guestCountValue = Number(form.guest_count);
+    const totalBudgetValue = Number(form.total_budget);
+
+    if (!Number.isInteger(guestCountValue) || guestCountValue < 1 || guestCountValue > 100000) {
+        errors.value.guest_count = ['Ingresa una cantidad de invitados entre 1 y 100,000.'];
+    }
+
+    if (!Number.isFinite(totalBudgetValue) || totalBudgetValue < 5000 || totalBudgetValue > 100000000) {
+        errors.value.total_budget = ['El presupuesto total debe ser entre $5,000 y $100,000,000 MXN.'];
+    }
+
+    if (Object.keys(errors.value).length) {
+        errorMessage.value = 'Revisa los datos marcados antes de continuar.';
+
         return;
     }
 
     isSubmitting.value = true;
-    errors.value = {};
-    errorMessage.value = '';
 
     try {
         const response = await fetch('/api/events', {
@@ -210,14 +489,15 @@ async function submitEvent() {
                 name: form.name.trim(),
                 category: form.category,
                 event_date: form.event_date,
-                guest_count: Number(form.guest_count),
-                total_budget: Number(form.total_budget),
+                guest_count: guestCountValue,
+                total_budget: totalBudgetValue,
                 rules: form.rules.trim() || null,
                 venue_id: Number(form.venue_id),
                 guest_categories: guestCategories.value.map((category) => ({
                     name: category.name.trim(),
                     guest_count: Number(category.guest_count || 0),
                     priority: Number(category.priority),
+                    color: category.color,
                 })),
             }),
         });
@@ -350,19 +630,46 @@ onMounted(initializeMap);
                             <div>
                                 <label for="guest-count" class="mb-2 block text-sm font-semibold text-slate-700">Cantidad de invitados</label>
                                 <div class="relative">
-                                    <input id="guest-count" v-model="form.guest_count" type="number" min="1" max="100000" step="1" required placeholder="50" class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-16 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                                    <input
+                                        id="guest-count"
+                                        :value="form.guest_count"
+                                        type="text"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="6"
+                                        required
+                                        placeholder="50"
+                                        class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-16 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                        @keydown="blockNonNumericKeydown"
+                                        @input="handleGuestCountInput"
+                                        @paste="handleIntegerPaste"
+                                    >
                                     <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-medium text-slate-400">personas</span>
                                 </div>
                                 <p v-if="errors.guest_count" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.guest_count[0] }}</p>
+                                <p v-else-if="form.guest_count && Number(form.guest_count) > 100000" class="mt-1.5 text-xs font-medium text-rose-600">La cantidad máxima es 100,000 invitados.</p>
                             </div>
                             <div>
                                 <label for="event-budget" class="mb-2 block text-sm font-semibold text-slate-700">Presupuesto total</label>
                                 <div class="relative">
                                     <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-sm font-semibold text-slate-400">$</span>
-                                    <input id="event-budget" v-model="form.total_budget" type="number" min="5000" max="100000000" step="100" required placeholder="50,000" class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-9 pr-14 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                                    <input
+                                        id="event-budget"
+                                        ref="budgetInput"
+                                        :value="formattedBudget"
+                                        type="text"
+                                        inputmode="numeric"
+                                        required
+                                        placeholder="50,000"
+                                        class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-9 pr-14 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                        @keydown="handleBudgetKeydown"
+                                        @input="handleBudgetInput"
+                                        @paste="handleBudgetPaste"
+                                    >
                                     <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-medium text-slate-400">MXN</span>
                                 </div>
                                 <p v-if="errors.total_budget" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.total_budget[0] }}</p>
+                                <p v-else-if="form.total_budget && (Number(form.total_budget) < 5000 || Number(form.total_budget) > 100000000)" class="mt-1.5 text-xs font-medium text-rose-600">El presupuesto debe estar entre $5,000 y $100,000,000 MXN.</p>
                             </div>
                         </div>
 
@@ -396,38 +703,114 @@ onMounted(initializeMap);
                             <span class="grid size-10 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">04</span>
                             <div>
                                 <h2 class="font-bold text-slate-950">Prioridades y distribución</h2>
-                                <p class="mt-0.5 text-xs text-slate-500">Máximo 8 personas por mesa.</p>
+                                <p class="mt-0.5 text-xs text-slate-500">Máximo 8 personas por mesa · Hasta {{ maxCategories }} categorías.</p>
                             </div>
                         </div>
                     </div>
 
-                    <div class="mt-5 space-y-3">
-                        <div v-for="(category, index) in guestCategories" :key="category.name" class="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-3">
-                            <span class="size-2.5 shrink-0 rounded-full" :class="index === 0 ? 'bg-blue-500' : 'bg-blue-300'"></span>
-                            <label :for="`guest-category-${index}`" class="min-w-24 flex-1 text-sm font-semibold text-slate-700">{{ category.name }}</label>
-                            <input :id="`guest-category-${index}`" v-model.number="category.guest_count" type="number" min="0" step="1" :max="Math.min(Number(form.guest_count) || 100000, 100000)" class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50" :aria-label="`Invitados en ${category.name}`">
-                            <span class="hidden text-xs text-slate-500 sm:inline">invitados</span>
-                            <button v-if="index > 1" type="button" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" :aria-label="`Eliminar ${category.name}`" @click="removeGuestCategory(index)">×</button>
+                    <div v-if="guestCategories.length" class="mt-5 space-y-3">
+                        <div v-for="(category, index) in guestCategories" :key="category.uid" class="space-y-3 rounded-xl border border-slate-200 p-3">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span class="size-3 shrink-0 rounded-full" :style="{ backgroundColor: category.color }"></span>
+                                <input
+                                    :id="`guest-category-name-${category.uid}`"
+                                    v-model="category.name"
+                                    type="text"
+                                    maxlength="100"
+                                    required
+                                    placeholder="Nombre de la categoría"
+                                    :aria-label="`Nombre de categoría ${index + 1}`"
+                                    class="min-w-36 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                >
+                                <div class="flex items-center gap-2">
+                                    <input
+                                        :id="`guest-category-${category.uid}`"
+                                        :value="category.guest_count"
+                                        type="text"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="6"
+                                        class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                        :aria-label="`Invitados en ${category.name || `categoría ${index + 1}`}`"
+                                        @keydown="blockNonNumericKeydown"
+                                        @input="handleCategoryGuestCountInput(category, $event)"
+                                        @blur="syncCategoryGuestCountOnBlur(category, $event)"
+                                        @paste="handleIntegerPaste"
+                                    >
+                                    <span class="hidden text-xs text-slate-500 sm:inline">invitados</span>
+                                    <button
+                                        type="button"
+                                        class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                                        :aria-label="`Eliminar ${category.name || `categoría ${index + 1}`}`"
+                                        @click="removeGuestCategory(index)"
+                                    >×</button>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                                <span class="text-xs font-medium text-slate-500">Prioridad {{ index + 1 }} · Color:</span>
+                                <div class="flex items-center gap-2" role="radiogroup" :aria-label="`Color de ${category.name || `categoría ${index + 1}`}`">
+                                    <button
+                                        v-for="colorOption in allowedCategoryColors"
+                                        :key="colorOption.hex"
+                                        type="button"
+                                        role="radio"
+                                        :disabled="isColorUsedByOtherCategory(category, colorOption.hex)"
+                                        :aria-checked="category.color === colorOption.hex"
+                                        :aria-label="`Color ${colorOption.label} para ${category.name || `categoría ${index + 1}`}`"
+                                        :title="isColorUsedByOtherCategory(category, colorOption.hex) ? `${colorOption.label} (en uso por ${categoryUsingColor(category, colorOption.hex)?.name || 'otra categoría'})` : colorOption.label"
+                                        class="grid size-6 place-items-center rounded-full border-2 transition"
+                                        :class="category.color === colorOption.hex ? 'scale-110 border-slate-900 ring-2 ring-slate-200' : (isColorUsedByOtherCategory(category, colorOption.hex) ? 'cursor-not-allowed border-white opacity-25' : 'border-white shadow-sm hover:scale-105')"
+                                        :style="{ backgroundColor: colorOption.hex }"
+                                        @click="selectCategoryColor(category, colorOption.hex)"
+                                    >
+                                        <svg v-if="category.color === colorOption.hex" class="size-3.5 text-white drop-shadow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <path d="m3.5 8 3 3 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                        <svg v-else-if="isColorUsedByOtherCategory(category, colorOption.hex)" class="size-3.5 text-white drop-shadow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <path d="M3 13 13 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
+                    <div v-else class="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs leading-5 text-slate-600">
+                        No hay categorías personalizadas. Todos los invitados ({{ Number(form.guest_count || 0) }}) quedarán dentro de la categoría estándar (<strong>Categoría General</strong>).
+                    </div>
+
                     <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                        <button type="button" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50" @click="addGuestCategory">
-                            <span class="grid size-5 place-items-center rounded-full border border-blue-200 text-base leading-none">+</span>
+                        <button
+                            type="button"
+                            :disabled="!canAddGuestCategory"
+                            class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+                            @click="addGuestCategory"
+                        >
+                            <span class="grid size-5 place-items-center rounded-full border text-base leading-none" :class="canAddGuestCategory ? 'border-blue-200' : 'border-slate-200'">+</span>
                             Agregar categoría
                         </button>
                         <span class="text-xs font-semibold" :class="categoriesFitGuestCount ? 'text-emerald-700' : 'text-rose-600'">
                             {{ assignedGuestCount }} de {{ Number(form.guest_count || 0) }} asignados
                         </span>
                     </div>
+                    <p v-if="guestCategories.length >= maxCategories" class="mt-2 text-xs text-slate-500">Has alcanzado el límite máximo de {{ maxCategories }} categorías.</p>
+                    <p v-else-if="Number(form.guest_count || 0) <= 0" class="mt-2 text-xs text-slate-500">Ingresa la cantidad de invitados para poder distribuir o agregar categorías.</p>
+                    <p v-else-if="remainingGuestCount <= 0" class="mt-2 text-xs text-slate-500">No hay invitados disponibles. Quita invitados de una categoría para poder agregar otra.</p>
+
                     <p v-if="errors.guest_categories" class="mt-2 text-xs font-medium text-rose-600">{{ errors.guest_categories[0] }}</p>
                     <template v-for="(message, field) in errors" :key="field">
                         <p v-if="field.startsWith('guest_categories.') && field !== 'guest_categories'" class="mt-2 text-xs font-medium text-rose-600">
                             {{ message[0] }}
                         </p>
                     </template>
-                    <p v-if="!errors.guest_categories && Number(form.guest_count) > 0 && !categoriesFitGuestCount" class="mt-2 text-xs text-rose-600">La suma de las categorías no puede exceder el total de invitados.</p>
-                    <p v-if="!errors.guest_categories && categoriesFitGuestCount && remainingGuestCount > 0" class="mt-2 text-xs text-slate-500">{{ remainingGuestCount }} invitados restantes se agregarán a Categoría General.</p>
+                    <p v-if="!errors.guest_categories && hasEmptyCategoryName" class="mt-2 text-xs font-medium text-rose-600">Todas las categorías deben tener un nombre.</p>
+                    <p v-if="!errors.guest_categories && hasReservedCategoryName" class="mt-2 text-xs font-medium text-rose-600">El nombre «Categoría General» está reservado para los invitados estándar.</p>
+                    <p v-if="!errors.guest_categories && hasDuplicateCategoryNames" class="mt-2 text-xs font-medium text-rose-600">Los nombres de las categorías no pueden repetirse.</p>
+                    <p v-if="!errors.guest_categories && hasDuplicateCategoryColors" class="mt-2 text-xs font-medium text-rose-600">Cada categoría debe tener un color diferente.</p>
+                    <p v-if="!errors.guest_categories && Number(form.guest_count) > 0 && hasEmptyCategoryCount" class="mt-2 text-xs font-medium text-rose-600">Cada categoría debe tener al menos 1 invitado (o elimínala para no dejar categorías vacías).</p>
+                    <p v-if="!errors.guest_categories && Number(form.guest_count) > 0 && !categoriesFitGuestCount" class="mt-2 text-xs font-medium text-rose-600">La suma de las categorías no puede exceder el total de invitados.</p>
+                    <p v-if="!errors.guest_categories && areCategoriesValid && remainingGuestCount > 0 && guestCategories.length > 0" class="mt-2 text-xs text-slate-500">{{ remainingGuestCount }} invitados restantes se agregarán a Categoría General.</p>
                 </section>
                 </div>
 
@@ -492,7 +875,7 @@ onMounted(initializeMap);
                             </span>
                         </div>
                         <div class="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
-                            <div class="flex justify-between gap-3"><span class="text-slate-500">Invitados</span><span class="font-semibold text-slate-800">{{ form.guest_count || '—' }}</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Invitados</span><span class="font-semibold text-slate-800">{{ form.guest_count ? new Intl.NumberFormat('es-MX').format(Number(form.guest_count)) : '—' }}</span></div>
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Presupuesto</span><span class="font-semibold text-slate-800">{{ form.total_budget ? formatCurrency(form.total_budget) : '—' }}</span></div>
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Salón</span><span class="max-w-40 truncate text-right font-semibold text-slate-800">{{ selectedVenue?.name ?? 'Por seleccionar' }}</span></div>
                         </div>
@@ -500,7 +883,7 @@ onMounted(initializeMap);
 
                     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                         <Link href="/events" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50">Cancelar</Link>
-                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !selectedVenue || !categoriesFitGuestCount" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
+                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !selectedVenue || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
                             <svg v-if="isSubmitting" class="size-4 animate-spin" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-opacity=".3" stroke-width="2" /><path d="M17 10a7 7 0 0 0-7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
                             {{ isSubmitting ? 'Creando evento…' : 'Crear evento' }}
                         </button>

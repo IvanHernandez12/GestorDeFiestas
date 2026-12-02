@@ -182,4 +182,220 @@ class EventCategoriesTest extends TestCase
             'guest_count' => 1,
         ]);
     }
+
+    public function test_saves_selected_category_color(): void
+    {
+        $user = User::factory()->create();
+        $venue = Venue::query()->create([
+            'name' => 'Jardín de Prueba',
+            'address' => 'Toluca, Estado de México',
+            'lat' => 19.2826,
+            'lng' => -99.6557,
+            'capacity' => 100,
+            'min_price' => 7000,
+            'max_price' => 25000,
+        ]);
+
+        $coloredResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Evento con color',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 12,
+            'total_budget' => 40000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'VIP', 'guest_count' => 12, 'priority' => 1, 'color' => '#10B981'],
+            ],
+        ]);
+
+        $coloredResponse->assertCreated()
+            ->assertJsonPath('guest_categories.0.color', '#10B981');
+    }
+
+    public function test_allows_empty_categories_list_assigning_general_category(): void
+    {
+        $user = User::factory()->create();
+        $venue = Venue::query()->create([
+            'name' => 'Jardín de Prueba',
+            'address' => 'Toluca, Estado de México',
+            'lat' => 19.2826,
+            'lng' => -99.6557,
+            'capacity' => 100,
+            'min_price' => 7000,
+            'max_price' => 25000,
+        ]);
+
+        $standardResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Evento sin categorías personalizadas',
+            'category' => 'Cumpleaños',
+            'event_date' => '2027-06-15',
+            'guest_count' => 15,
+            'total_budget' => 30000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [],
+        ]);
+
+        $standardResponse->assertCreated()
+            ->assertJsonPath('guest_categories.0.name', 'Categoría General')
+            ->assertJsonPath('guest_categories.0.guest_count', 15);
+    }
+
+    public function test_rejects_more_than_five_categories_invalid_colors_and_empty_categories(): void
+    {
+        $plan = Plan::query()->create([
+            'name' => 'Premium',
+            'slug' => 'premium',
+            'price' => 699,
+            'max_events' => null,
+            'max_guests' => 1000,
+            'is_free' => false,
+        ]);
+        $user = User::factory()->for($plan)->create();
+        $venue = Venue::query()->create([
+            'name' => 'Jardín Grande',
+            'address' => 'Toluca, Estado de México',
+            'lat' => 19.2826,
+            'lng' => -99.6557,
+            'capacity' => 200,
+            'min_price' => 7000,
+            'max_price' => 25000,
+        ]);
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Demasiadas categorías',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 60,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Cat 1', 'guest_count' => 10, 'priority' => 1],
+                ['name' => 'Cat 2', 'guest_count' => 10, 'priority' => 2],
+                ['name' => 'Cat 3', 'guest_count' => 10, 'priority' => 3],
+                ['name' => 'Cat 4', 'guest_count' => 10, 'priority' => 4],
+                ['name' => 'Cat 5', 'guest_count' => 10, 'priority' => 5],
+                ['name' => 'Cat 6', 'guest_count' => 10, 'priority' => 6],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Color inválido',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Cat 1', 'guest_count' => 10, 'color' => '#000000'],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories.0.color');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Categoría vacía',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Cat 1', 'guest_count' => 0],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories.0.guest_count');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Nombres repetidos',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Familia', 'guest_count' => 5, 'priority' => 1],
+                ['name' => 'familia', 'guest_count' => 5, 'priority' => 2],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories.1.name');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Colores repetidos',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Familia', 'guest_count' => 5, 'priority' => 1, 'color' => '#3B82F6'],
+                ['name' => 'Amigos', 'guest_count' => 5, 'priority' => 2, 'color' => '#3B82F6'],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories.1.color');
+    }
+
+    public function test_assigns_non_repeating_fallback_colors_when_partially_omitted(): void
+    {
+        $user = User::factory()->create();
+        $venue = Venue::query()->create([
+            'name' => 'Jardín de Prueba',
+            'address' => 'Toluca, Estado de México',
+            'lat' => 19.2826,
+            'lng' => -99.6557,
+            'capacity' => 100,
+            'min_price' => 7000,
+            'max_price' => 25000,
+        ]);
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Evento colores únicos',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 40000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => 'Familia', 'guest_count' => 5, 'priority' => 1, 'color' => '#8B5CF6'],
+                ['name' => 'Amigos', 'guest_count' => 5, 'priority' => 2],
+            ],
+        ]);
+
+        $response->assertCreated();
+        $colors = array_column($response->json('guest_categories'), 'color');
+        expect($colors)->toHaveCount(2);
+        expect(array_unique($colors))->toHaveCount(2);
+    }
+
+    public function test_event_show_page_includes_guest_categories_and_event_spaces(): void
+    {
+        $user = User::factory()->create();
+        $venue = Venue::query()->create([
+            'name' => 'Jardín de Prueba',
+            'address' => 'Toluca, Estado de México',
+            'lat' => 19.2826,
+            'lng' => -99.6557,
+            'capacity' => 100,
+            'min_price' => 7000,
+            'max_price' => 25000,
+        ]);
+
+        $createResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'name' => 'Evento con Categoría General',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 20,
+            'total_budget' => 40000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [],
+        ])->assertCreated();
+
+        $eventId = $createResponse->json('id');
+
+        $this->actingAs($user)
+            ->get("/events/{$eventId}")
+            ->assertOk()
+            ->assertSee('Categor\u00eda General', false)
+            ->assertSee('guest_categories')
+            ->assertSee('event_spaces');
+    }
 }

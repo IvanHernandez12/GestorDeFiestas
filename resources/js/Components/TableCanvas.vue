@@ -415,17 +415,31 @@ async function assignSeat(table, seatNumber, event) {
     }
 }
 
+const categoryFillColors = {
+    '#3B82F6': '#dbeafe',
+    '#8B5CF6': '#ede9fe',
+    '#10B981': '#d1fae5',
+    '#F59E0B': '#fef3c7',
+    '#EC4899': '#fce7f3',
+};
+
 function tableConfig(table) {
     const width = Number(table.width) || 76;
     const height = Number(table.height) || 76;
     const isSelected = selectedTableId.value === table.id;
+    const categoryColor = table.guest_category?.color;
     const isPriority = Number(table.guest_category?.priority) === 1;
+    const defaultStroke = isPriority ? '#2563eb' : '#7c3aed';
+    const defaultFill = isPriority ? '#dbeafe' : '#ede9fe';
+    const strokeColor = categoryColor || defaultStroke;
+    const fillColor = categoryColor ? (categoryFillColors[categoryColor] ?? '#f1f5f9') : defaultFill;
+    const selectedStroke = strokeColor === '#F59E0B' ? '#0f172a' : '#f59e0b';
 
     return {
         x: table.x,
         y: table.y,
-        fill: isPriority ? '#dbeafe' : '#ede9fe',
-        stroke: isSelected ? '#f59e0b' : (isPriority ? '#2563eb' : '#7c3aed'),
+        fill: fillColor,
+        stroke: isSelected ? selectedStroke : strokeColor,
         strokeWidth: isSelected ? 5 : 3,
         draggable: true,
         dragBoundFunc: (position) => ({
@@ -741,7 +755,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                             @change="assignSeat(selectedTable, seat, $event)"
                         >
                             <option value="">Libre</option>
-                            <option v-for="guest in guests" :key="guest.id" :value="guest.id">{{ guest.name }}</option>
+                            <option v-for="guest in guests" :key="guest.id" :value="guest.id">{{ guest.name }}{{ guest.category?.name ? ` · ${guest.category.name}` : '' }}</option>
                         </select>
                     </label>
                 </div>

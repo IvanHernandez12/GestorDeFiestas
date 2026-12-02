@@ -21,7 +21,7 @@ const props = defineProps({
 });
 
 const editableTables = ref([...(props.event.tables ?? [])]);
-const editableSpaces = ref([...(props.event.eventSpaces ?? [])]);
+const editableSpaces = ref([...(props.event.event_spaces ?? props.event.eventSpaces ?? [])]);
 
 watch(
     () => props.event.tables,
@@ -31,7 +31,7 @@ watch(
 );
 
 watch(
-    () => props.event.eventSpaces,
+    () => props.event.event_spaces ?? props.event.eventSpaces,
     (spaces) => {
         editableSpaces.value = [...(spaces ?? [])];
     },
@@ -53,7 +53,7 @@ const photos = ref([]);
 const guestForm = ref({ name: '', email: '', category_id: '' });
 const photoInput = ref(null);
 
-const guestCategories = computed(() => props.event.guestCategories ?? []);
+const guestCategories = computed(() => props.event.guest_categories ?? props.event.guestCategories ?? []);
 const guestCountsByCategory = computed(() => guests.value.reduce((counts, guest) => {
     const categoryId = guest.category_id;
 
@@ -110,6 +110,16 @@ function formatCurrency(value) {
 function isCategoryFull(category) {
     return (guestCountsByCategory.value[category.id] ?? 0) >= Number(category.guest_count ?? 0);
 }
+
+watch(
+    guestCategories,
+    (categories) => {
+        if (!guestForm.value.category_id && categories.length === 1 && !isCategoryFull(categories[0])) {
+            guestForm.value.category_id = categories[0].id;
+        }
+    },
+    { immediate: true },
+);
 
 function statusLabel(status) {
     return {
@@ -183,7 +193,9 @@ async function addGuest() {
     guestSuccess.value = '';
     guestError.value = '';
 
-    const selectedCategory = guestCategories.value.find((category) => category.id === guestForm.value.category_id);
+    const selectedCategory = guestCategories.value.find(
+        (category) => Number(category.id) === Number(guestForm.value.category_id),
+    );
 
     if (!selectedCategory) {
         guestError.value = 'Selecciona una categoría válida.';
@@ -258,10 +270,12 @@ async function sendGuestInvitation() {
 
         const response = await fetch(`/api/events/${props.event.id}/guests/${selectedGuest.value.id}/invitation`, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': getXsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': getXsrfToken(),
             },
             body: JSON.stringify({ qr_png: qrPng }),
         });
@@ -405,7 +419,7 @@ function addPhotos(event) {
                             <table class="w-full min-w-[600px] text-left text-sm">
                                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3 font-semibold">Nombre</th><th class="px-4 py-3 font-semibold">Correo</th><th class="px-4 py-3 font-semibold">Categoría</th><th class="px-4 py-3 font-semibold">Estatus</th><th class="px-4 py-3 font-semibold">Silla</th><th class="px-4 py-3 font-semibold">QR</th></tr></thead>
                                 <tbody class="divide-y divide-slate-100">
-                                    <tr v-for="guest in guests" :key="guest.id"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500">{{ guest.category?.name ?? '—' }}</td><td class="px-4 py-3 text-slate-500">{{ statusLabel(guest.invitation_status) }}</td><td class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td class="px-4 py-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button></td></tr>
+                                    <tr v-for="guest in guests" :key="guest.id"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500"><span class="inline-flex items-center gap-2"><span v-if="guest.category" class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: guest.category.color || '#64748b' }"></span>{{ guest.category?.name ?? '—' }}</span></td><td class="px-4 py-3 text-slate-500">{{ statusLabel(guest.invitation_status) }}</td><td class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td class="px-4 py-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button></td></tr>
                                     <tr v-if="isLoadingGuests"><td colspan="6" class="px-4 py-10 text-center text-slate-500">Cargando invitados…</td></tr>
                                     <tr v-else-if="!guests.length"><td colspan="6" class="px-4 py-10 text-center text-slate-500">Aún no hay invitados agregados.</td></tr>
                                 </tbody>
@@ -421,7 +435,10 @@ function addPhotos(event) {
                                     <div v-if="category.public_uuid" class="shrink-0 rounded-lg border border-slate-200 bg-white p-2"><QrcodeVue :value="categoryQrValue(category)" :size="112" level="M" render-as="svg" /></div>
                                     <div v-else class="flex h-32 w-32 shrink-0 items-center justify-center rounded-lg bg-slate-100 px-3 text-center text-[11px] text-slate-500">QR no disponible</div>
                                     <div class="min-w-0 flex-1">
-                                        <p class="font-bold text-slate-900">{{ category.name }}</p>
+                                        <p class="flex items-center gap-2 font-bold text-slate-900">
+                                            <span class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: category.color || '#64748b' }"></span>
+                                            {{ category.name }}
+                                        </p>
                                         <p class="mt-1 text-xs text-slate-500">{{ guestsForCategory(category.id).length }} invitados registrados · cupo {{ category.guest_count }}</p>
                                         <p class="mt-2 text-xs font-semibold text-amber-700">{{ categoryStatusCount(category.id, 'pending') }} pendiente</p>
                                         <p class="text-xs font-semibold text-emerald-700">{{ categoryStatusCount(category.id, 'confirmed') }} confirmo asistencia</p>

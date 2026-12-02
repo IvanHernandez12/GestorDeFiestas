@@ -80,10 +80,12 @@ async function respond(guest, status) {
     try {
         const response = await fetch(`/api/public/categories/${props.publicUuid}/responses`, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': getXsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': getXsrfToken(),
             },
             body: JSON.stringify({ guest_id: guest.id, status }),
         });

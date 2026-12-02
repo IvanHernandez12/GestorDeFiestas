@@ -21,7 +21,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class GuestCategory extends Model
 {
     /** @var list<string> */
-    protected $fillable = ['event_id', 'name', 'guest_count', 'priority', 'public_uuid'];
+    public const COLORS = [
+        '#3B82F6',
+        '#8B5CF6',
+        '#10B981',
+        '#F59E0B',
+        '#EC4899',
+    ];
+
+    /** @var list<string> */
+    protected $fillable = ['event_id', 'name', 'guest_count', 'priority', 'color', 'public_uuid'];
+
+    /**
+     * Devuelve los cinco colores hexadecimales permitidos para categorías.
+     *
+     * @return list<string>
+     */
+    public static function allowedColors(): array
+    {
+        return self::COLORS;
+    }
 
     /** @return BelongsTo<Event, $this> */
     public function event(): BelongsTo
