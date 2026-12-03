@@ -277,7 +277,7 @@ onMounted(loadPackages);
                         <button
                             type="button"
                             :disabled="confirmingPackageId !== null || !packageOption.selectedProviderIds.length || packageTotal(packageOption) > availableBudget"
-                            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0"
+                            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0"
                             @click="confirmPackage(packageOption)"
                         >
                             <LoadingSpinner v-if="confirmingPackageId === packageOption.id" :size="15" label="Preparando pago" />
@@ -294,7 +294,7 @@ onMounted(loadPackages);
                 </span>
                 <h2 class="mt-4 text-lg font-bold text-slate-950">Aún no hay paquetes recomendados</h2>
                 <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">No encontramos paquetes de {{ event.category }} dentro de tu presupuesto disponible. Puedes volver a tus eventos y continuar después.</p>
-                <Link href="/events" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-600">Volver a mis eventos</Link>
+                <Link href="/events" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mis eventos</Link>
             </section>
         </div>
     </AuthenticatedLayout>

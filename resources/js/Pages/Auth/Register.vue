@@ -115,7 +115,7 @@ async function submit() {
 
         <div class="animate-fade-up relative w-full max-w-md">
             <div class="mb-8 flex items-center justify-center gap-3 text-white">
-                <span class="grid size-12 place-items-center rounded-2xl bg-blue-500 text-sm font-black tracking-tight shadow-lg shadow-blue-950/50">BB</span>
+                <img :src="'/references/LogoBigBitByte.png'" alt="" width="48" height="48" class="size-12 rounded-2xl bg-slate-900 object-cover shadow-lg shadow-blue-950/50 ring-1 ring-white/10">
                 <span class="text-xl font-bold tracking-tight">Bigbitbyte</span>
             </div>
 
@@ -212,7 +212,7 @@ async function submit() {
                 </p>
             </section>
 
-            <p class="mt-6 text-center text-xs text-slate-500">Bigbitbyte · Gestor de eventos</p>
+            <p class="mt-6 text-center text-xs text-slate-400">Bigbitbyte · Gestor de eventos</p>
         </div>
     </main>
 </template>

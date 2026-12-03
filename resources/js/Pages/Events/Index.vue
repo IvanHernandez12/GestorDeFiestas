@@ -14,6 +14,7 @@ import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import ConfirmDialog from '../../Components/ConfirmDialog.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
+import AnimatedNumber from '../../Components/AnimatedNumber.vue';
 import { notify } from '../../composables/useToast';
 
 const props = defineProps({
@@ -49,6 +50,19 @@ function formatDate(value) {
         month: 'long',
         year: 'numeric',
     }).format(date);
+}
+
+function eventDateParts(value) {
+    if (!value) {
+        return null;
+    }
+
+    const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+
+    return {
+        day: date.getDate(),
+        month: new Intl.DateTimeFormat('es-MX', { month: 'short' }).format(date).replace('.', ''),
+    };
 }
 
 function formatCurrency(value) {
@@ -279,18 +293,23 @@ function deleteEvent() {
             @cancel="cancelDelete"
         />
         <section class="space-y-9">
-            <div class="flex flex-col justify-between gap-7 rounded-3xl border border-blue-100 bg-white px-6 py-8 shadow-sm sm:px-10 sm:py-10 lg:flex-row lg:items-end">
+            <div class="relative isolate flex flex-col justify-between gap-7 overflow-hidden rounded-3xl border border-blue-100/80 bg-white px-6 py-8 shadow-loom sm:px-10 sm:py-10 lg:flex-row lg:items-end">
+                <div class="hero-dots pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+                <div class="animate-soft-pulse pointer-events-none absolute -right-24 -top-28 -z-10 size-80 rounded-full bg-gradient-to-br from-blue-200/60 via-sky-100/50 to-violet-200/40 blur-3xl" aria-hidden="true"></div>
                 <div class="max-w-2xl">
                     <span class="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                        <AppIcon name="calendar" :size="14" />
-                        Gestión de eventos
+                        <span class="relative flex size-2" aria-hidden="true">
+                            <span class="absolute inline-flex size-full animate-ping rounded-full bg-blue-400 opacity-60 motion-reduce:hidden"></span>
+                            <span class="relative inline-flex size-2 rounded-full bg-blue-500"></span>
+                        </span>
+                        {{ eventStats.upcoming ? `${eventStats.upcoming} ${eventStats.upcoming === 1 ? 'evento próximo' : 'eventos próximos'}` : 'Gestión de eventos' }}
                     </span>
                     <h1 class="mt-5 max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl">
-                        Organiza tu evento <span class="text-blue-500">de principio a fin.</span>
+                        Organiza tu evento <span class="bg-gradient-to-r from-blue-600 via-sky-500 to-violet-500 bg-clip-text text-transparent">de principio a fin.</span>
                     </h1>
                     <p class="mt-4 max-w-xl text-base leading-7 text-slate-600">Crea el evento, recibe recomendaciones de proveedores, gestiona invitados y comparte invitaciones con QR.</p>
                 </div>
-                <Link href="/events/create" class="group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-500 px-6 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-lg hover:shadow-blue-500/25 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
+                <Link href="/events/create" class="btn-sheen group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
                     <AppIcon name="plus" :size="18" :stroke-width="2" />
                     Iniciar evento
                     <AppIcon name="arrow-right" :size="16" class="transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -298,25 +317,41 @@ function deleteEvent() {
             </div>
 
             <section class="stagger-cards grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen de eventos">
-                <button type="button" class="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md" :class="{ 'ring-2 ring-blue-100': statusFilter === 'all' }" :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">
-                    <span class="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600"><AppIcon name="calendar" :size="17" /></span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Eventos</p>
-                    <p class="mt-1 text-2xl font-bold text-slate-950">{{ eventStats.total }}</p>
+                <button type="button" class="group relative overflow-hidden rounded-2xl border bg-white p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md" :class="statusFilter === 'all' ? 'border-blue-300 ring-4 ring-blue-50' : 'border-slate-200 hover:border-blue-200'" :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">
+                    <span class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 to-sky-400" aria-hidden="true"></span>
+                    <div class="flex items-center justify-between">
+                        <p class="text-sm font-semibold text-slate-500">Eventos</p>
+                        <span class="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600 transition-transform duration-200 group-hover:scale-110"><AppIcon name="calendar" :size="17" /></span>
+                    </div>
+                    <p class="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-slate-950"><AnimatedNumber :value="eventStats.total" :duration="900" /></p>
+                    <p class="mt-1 text-xs font-medium text-slate-500">Ver todos</p>
                 </button>
-                <button type="button" class="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md" :class="{ 'ring-2 ring-violet-100': statusFilter === 'upcoming' }" :aria-pressed="statusFilter === 'upcoming'" @click="statusFilter = 'upcoming'">
-                    <span class="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-600"><AppIcon name="clock" :size="17" /></span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Próximos</p>
-                    <p class="mt-1 text-2xl font-bold text-slate-950">{{ eventStats.upcoming }}</p>
+                <button type="button" class="group relative overflow-hidden rounded-2xl border bg-white p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md" :class="statusFilter === 'upcoming' ? 'border-violet-300 ring-4 ring-violet-50' : 'border-slate-200 hover:border-violet-200'" :aria-pressed="statusFilter === 'upcoming'" @click="statusFilter = 'upcoming'">
+                    <span class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-fuchsia-400" aria-hidden="true"></span>
+                    <div class="flex items-center justify-between">
+                        <p class="text-sm font-semibold text-slate-500">Próximos</p>
+                        <span class="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-600 transition-transform duration-200 group-hover:scale-110"><AppIcon name="clock" :size="17" /></span>
+                    </div>
+                    <p class="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-slate-950"><AnimatedNumber :value="eventStats.upcoming" :duration="900" /></p>
+                    <p class="mt-1 text-xs font-medium text-slate-500">Filtrar próximos</p>
                 </button>
-                <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                    <span class="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><AppIcon name="users" :size="17" /></span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Invitados</p>
-                    <p class="mt-1 text-2xl font-bold text-slate-950">{{ new Intl.NumberFormat('es-MX').format(eventStats.guests) }}</p>
+                <article class="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <span class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400" aria-hidden="true"></span>
+                    <div class="flex items-center justify-between">
+                        <p class="text-sm font-semibold text-slate-500">Invitados</p>
+                        <span class="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><AppIcon name="users" :size="17" /></span>
+                    </div>
+                    <p class="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-slate-950"><AnimatedNumber :value="eventStats.guests" /></p>
+                    <p class="mt-1 text-xs font-medium text-slate-500">En todos tus eventos</p>
                 </article>
-                <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                    <span class="grid size-9 place-items-center rounded-xl bg-amber-50 text-amber-600"><AppIcon name="wallet" :size="17" /></span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Presupuesto</p>
-                    <p class="mt-1 text-2xl font-bold text-slate-950">{{ formatCurrency(eventStats.budget) }}</p>
+                <article class="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <span class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400" aria-hidden="true"></span>
+                    <div class="flex items-center justify-between">
+                        <p class="text-sm font-semibold text-slate-500">Presupuesto</p>
+                        <span class="grid size-9 place-items-center rounded-xl bg-amber-50 text-amber-600"><AppIcon name="wallet" :size="17" /></span>
+                    </div>
+                    <p class="mt-2 truncate text-3xl font-extrabold tracking-tight tabular-nums text-slate-950" :title="formatCurrency(eventStats.budget)"><AnimatedNumber :value="eventStats.budget" prefix="$" /></p>
+                    <p class="mt-1 text-xs font-medium text-slate-500">MXN acumulado</p>
                 </article>
             </section>
 
@@ -377,8 +412,12 @@ function deleteEvent() {
                             </span>
                             <StatusBadge :status="eventStatus(event)" show-icon />
                         </div>
-                        <Link :href="`/events/${event.id}`" class="mt-4 block">
-                            <h3 class="line-clamp-2 min-h-14 text-xl font-bold leading-7 tracking-tight text-slate-950 transition-colors duration-200 group-hover:text-blue-700">{{ event.name }}</h3>
+                        <Link :href="`/events/${event.id}`" class="mt-4 flex items-start gap-4 rounded-xl">
+                            <span class="flex w-14 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-center shadow-sm transition-colors duration-200 group-hover:border-blue-200" aria-hidden="true">
+                                <span class="py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" :class="eventStatus(event) === 'completed' ? 'bg-slate-400' : eventStatus(event) === 'today' ? 'bg-rose-500' : 'bg-blue-600'">{{ eventDateParts(event.event_date)?.month ?? '—' }}</span>
+                                <span class="py-1 text-xl font-extrabold tabular-nums text-slate-900">{{ eventDateParts(event.event_date)?.day ?? '?' }}</span>
+                            </span>
+                            <h3 class="line-clamp-2 min-h-14 text-lg font-bold leading-7 tracking-tight text-slate-950 transition-colors duration-200 group-hover:text-blue-700">{{ event.name }}</h3>
                         </Link>
 
                         <div class="mt-5 space-y-3 border-t border-slate-100 pt-5 text-sm">
@@ -439,7 +478,7 @@ function deleteEvent() {
                 </span>
                 <h3 class="mt-5 text-xl font-bold text-slate-950">Tu próximo gran evento comienza aquí</h3>
                 <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">Crea tu primer evento para organizar el salón, los invitados y el presupuesto desde un solo lugar.</p>
-                <Link href="/events/create" class="group mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-6 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 active:translate-y-0 active:scale-[.98]">
+                <Link href="/events/create" class="group mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98]">
                     <AppIcon name="plus" :size="17" :stroke-width="2" />
                     Iniciar evento
                     <AppIcon name="arrow-right" :size="15" class="transition-transform duration-200 group-hover:translate-x-0.5" />

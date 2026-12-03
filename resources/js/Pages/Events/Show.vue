@@ -615,7 +615,7 @@ function addPhotos(event) {
                                     <option v-for="category in guestCategories" :key="category.id" :value="category.id" :disabled="isCategoryFull(category)">{{ category.name }} · {{ guestCountsByCategory[category.id] ?? 0 }}/{{ category.guest_count }}</option>
                                 </select>
                             </label>
-                            <button type="submit" :disabled="!guestCategories.length || isLoadingGuests || isAddingGuest" class="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0">
+                            <button type="submit" :disabled="!guestCategories.length || isLoadingGuests || isAddingGuest" class="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0">
                                 <LoadingSpinner v-if="isAddingGuest" :size="15" label="Agregando invitado" />
                                 <AppIcon v-else name="plus" :size="15" />
                                 {{ isAddingGuest ? 'Agregando…' : 'Agregar' }}
@@ -745,7 +745,7 @@ function addPhotos(event) {
                                 <AppIcon name="copy" :size="15" />
                                 Copiar código
                             </button>
-                            <button v-if="selectedGuest" type="button" class="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-600 active:translate-y-0" @click="copyText(invitationUrl, 'Enlace copiado', 'Comparte la invitación personal de este invitado.')">
+                            <button v-if="selectedGuest" type="button" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0" @click="copyText(invitationUrl, 'Enlace copiado', 'Comparte la invitación personal de este invitado.')">
                                 <AppIcon name="external-link" :size="15" />
                                 Copiar enlace
                             </button>
@@ -775,7 +775,7 @@ function addPhotos(event) {
                         <div class="flex flex-wrap items-center justify-between gap-4">
                             <div><h2 class="text-xl font-bold text-slate-950">Álbum de fotos</h2><p class="mt-1 text-sm text-slate-500">Guarda los mejores momentos del evento.</p></div>
                             <input ref="photoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" @change="addPhotos">
-                            <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 active:translate-y-0 active:scale-[.98]" @click="openPhotoPicker">
+                            <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98]" @click="openPhotoPicker">
                                 <AppIcon name="camera" :size="16" />
                                 Tomar foto
                             </button>

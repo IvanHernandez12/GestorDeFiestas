@@ -7,7 +7,7 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-landing: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'Courier Prime', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -42,9 +42,52 @@
     --shadow-pill: 0 4px 14px rgba(37, 99, 235, 0.25);
 }
 
-html {
-    scroll-behavior: smooth;
-    scroll-padding-top: 6rem;
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 6rem;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        text-rendering: optimizeLegibility;
+    }
+
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    select:not(:disabled),
+    summary,
+    label[for] {
+        cursor: pointer;
+    }
+
+    button,
+    a,
+    [role='button'] {
+        touch-action: manipulation;
+    }
+
+    h1,
+    h2,
+    h3 {
+        text-wrap: balance;
+    }
+}
+
+/* Soft UI: superficie de la app con halo de marca muy sutil. */
+.app-surface {
+    background-color: var(--color-surface-canvas);
+    background-image:
+        radial-gradient(60rem 28rem at 100% -10%, rgba(59, 130, 246, 0.07), transparent 60%),
+        radial-gradient(40rem 22rem at -10% 0%, rgba(139, 92, 246, 0.05), transparent 60%);
+    background-attachment: fixed;
+}
+
+/* Rejilla de puntos tenue para cabeceras destacadas. */
+.hero-dots {
+    background-image: radial-gradient(circle, rgba(37, 99, 235, 0.14) 1px, transparent 1px);
+    background-size: 20px 20px;
+    mask-image: radial-gradient(ellipse at 85% 20%, #000 0%, transparent 65%);
 }
 
 .loom-gradient-bg {
@@ -384,10 +427,6 @@ html {
         animation: none;
         display: none;
     }
-}
-
-html {
-    scroll-behavior: smooth;
 }
 
 [id] {

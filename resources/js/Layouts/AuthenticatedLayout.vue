@@ -101,23 +101,26 @@ function logOut() {
 </script>
 
 <template>
-    <div class="min-h-screen bg-slate-50 text-slate-900">
+    <div class="app-surface flex min-h-dvh flex-col text-slate-900">
         <p class="sr-only" aria-live="polite" aria-atomic="true">{{ routeAnnouncement }}</p>
         <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-slate-950 focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white">
             Saltar al contenido
         </a>
-        <header class="sticky top-0 z-30 border-b border-slate-200 bg-white transition-shadow duration-200" :class="isScrolled ? 'shadow-md shadow-slate-900/5' : 'shadow-sm'">
+        <header class="sticky top-0 z-30 border-b backdrop-blur-xl backdrop-saturate-150 transition-[background-color,box-shadow,border-color] duration-200" :class="isScrolled ? 'border-slate-200/80 bg-white/85 shadow-md shadow-slate-900/5' : 'border-transparent bg-white/60'">
             <div class="mx-auto flex min-h-18 max-w-6xl items-center justify-between gap-3 px-5 sm:gap-5 sm:px-8">
-                <Link href="/events" class="flex shrink-0 items-center gap-3" aria-label="Bigbitbyte, inicio">
-                    <img :src="'/references/LogoBigBitByte.png'" alt="Logo Bigbitbyte" class="size-10 rounded-lg bg-slate-900 object-cover">
-                    <span class="text-lg font-bold tracking-tight text-slate-950">Bigbitbyte</span>
+                <Link href="/events" class="group flex shrink-0 items-center gap-3 rounded-xl" aria-label="Bigbitbyte, inicio">
+                    <img :src="'/references/LogoBigBitByte.png'" alt="" width="40" height="40" class="size-10 rounded-xl bg-slate-900 object-cover shadow-sm ring-1 ring-slate-900/10 transition-transform duration-200 group-hover:scale-105">
+                    <span class="flex flex-col leading-none">
+                        <span class="text-lg font-extrabold tracking-tight text-slate-950">Bigbitbyte</span>
+                        <span class="mt-0.5 hidden text-[11px] font-semibold text-slate-500 sm:block">Gestor de eventos</span>
+                    </span>
                 </Link>
 
-                <nav class="hidden items-center gap-1 sm:flex">
+                <nav class="hidden items-center gap-1 rounded-2xl border border-slate-200/70 bg-white/70 p-1 shadow-sm shadow-slate-900/[0.03] sm:flex" aria-label="Navegación principal">
                     <Link
                         href="/events"
-                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[.98]"
-                        :class="isActive('/events') ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'"
+                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
+                        :class="isActive('/events') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
                         :aria-current="isActive('/events') ? 'page' : undefined"
                     >
                         <AppIcon name="calendar" :size="16" class="transition-transform duration-200 group-hover:scale-110" />
@@ -125,8 +128,8 @@ function logOut() {
                     </Link>
                     <Link
                         href="/events/create"
-                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[.98]"
-                        :class="isActive('/events/create') ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'"
+                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
+                        :class="isActive('/events/create') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
                         :aria-current="isActive('/events/create') ? 'page' : undefined"
                     >
                         <AppIcon name="plus" :size="16" class="transition-transform duration-200 group-hover:rotate-90" />
@@ -134,8 +137,8 @@ function logOut() {
                     </Link>
                     <Link
                         href="/plans"
-                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[.98]"
-                        :class="isActive('/plans') ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'"
+                        class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
+                        :class="isActive('/plans') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
                         :aria-current="isActive('/plans') ? 'page' : undefined"
                     >
                         <AppIcon name="sparkles" :size="16" class="transition-transform duration-200 group-hover:rotate-12 group-hover:scale-110" />
@@ -246,9 +249,20 @@ function logOut() {
         </Transition>
 
         <Transition name="page" mode="out-in">
-            <main id="main-content" :key="page.url" class="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-10" tabindex="-1">
+            <main id="main-content" :key="page.url" class="mx-auto w-full max-w-6xl flex-1 px-5 py-8 outline-none sm:px-8 sm:py-10" tabindex="-1">
                 <slot />
             </main>
         </Transition>
+
+        <footer class="border-t border-slate-200/70 bg-white/50">
+            <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-5 text-xs text-slate-500 sm:flex-row sm:px-8">
+                <p>© {{ new Date().getFullYear() }} Bigbitbyte · Gestor de eventos</p>
+                <button type="button" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-semibold transition-colors hover:bg-slate-100 hover:text-slate-800" @click="openCommandPalette">
+                    <AppIcon name="search" :size="12" />
+                    Búsqueda rápida
+                    <kbd class="rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-bold text-slate-400">Ctrl K</kbd>
+                </button>
+            </div>
+        </footer>
     </div>
 </template>
