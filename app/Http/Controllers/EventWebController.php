@@ -15,6 +15,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
+use App\Models\GuestCategory;
 use App\Models\Table;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -88,7 +89,9 @@ class EventWebController extends Controller
      */
     public function create(): Response
     {
-        return Inertia::render('Events/Create');
+        return Inertia::render('Events/Create', [
+            'categoryColors' => GuestCategory::allowedColors(),
+        ]);
     }
 
     /**

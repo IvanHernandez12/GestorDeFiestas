@@ -48,6 +48,7 @@ class PublicGuestController extends Controller
                 'id' => $guest->id,
                 'name' => $guest->name,
                 'category' => $guest->category?->name,
+                'category_color' => $guest->category?->color,
                 'invitation_status' => $guest->invitation_status,
                 'invitation_status_label' => Guest::statusLabel($guest->invitation_status),
             ],
@@ -209,6 +210,7 @@ class PublicGuestController extends Controller
             'guest_categories' => $event->guestCategories->map(fn ($category): array => [
                 'id' => $category->id,
                 'name' => $category->name,
+                'color' => $category->color,
                 'public_uuid' => $category->public_uuid,
                 'guest_count' => (int) $category->guest_count,
                 'priority' => (int) $category->priority,

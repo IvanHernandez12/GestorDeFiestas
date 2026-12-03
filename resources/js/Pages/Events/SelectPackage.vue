@@ -7,9 +7,13 @@
  * @descripción Permite revisar y confirmar paquetes recomendados de proveedores.
  */
 
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
+import LoadingSpinner from '../../Components/LoadingSpinner.vue';
+import StatusBadge from '../../Components/StatusBadge.vue';
+import { notify } from '../../composables/useToast';
 
 const props = defineProps({
     event: {
@@ -23,6 +27,7 @@ const availableBudget = ref(0);
 const isLoading = ref(true);
 const confirmingPackageId = ref(null);
 const errorMessage = ref('');
+const packageSearch = ref('');
 
 function getXsrfToken() {
     const xsrfCookie = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
@@ -48,6 +53,33 @@ function packageTotal(packageOption) {
         .reduce((total, provider) => total + Math.round(providerPrice(provider) * 100), 0);
 
     return totalInCents / 100;
+}
+
+const visiblePackages = computed(() => {
+    const query = packageSearch.value.trim().toLowerCase();
+
+    if (!query) {
+        return packages.value;
+    }
+
+    return packages.value.filter((packageOption) => [
+        packageOption.name,
+        packageOption.category,
+        packageOption.description,
+        ...packageOption.providers.flatMap((provider) => [provider.name, provider.category]),
+    ].filter(Boolean).some((value) => String(value).toLowerCase().includes(query)));
+});
+
+function selectedCount(packageOption) {
+    return packageOption.selectedProviderIds.length;
+}
+
+function selectAllProviders(packageOption) {
+    packageOption.selectedProviderIds = packageOption.providers.map((provider) => provider.id);
+}
+
+function clearProviders(packageOption) {
+    packageOption.selectedProviderIds = [];
 }
 
 function toggleProvider(packageOption, providerId) {
@@ -89,6 +121,7 @@ async function loadPackages() {
         }));
     } catch (error) {
         errorMessage.value = error.message || 'Ocurrió un problema de conexión.';
+        notify.error('No fue posible cargar los paquetes', errorMessage.value);
     } finally {
         isLoading.value = false;
     }
@@ -127,6 +160,7 @@ async function confirmPackage(packageOption) {
             errorMessage.value = Object.values(responseData.errors ?? {})[0]?.[0]
                 ?? responseData.message
                 ?? 'Revisa los proveedores seleccionados.';
+            notify.error('Revisa la selección', errorMessage.value);
 
             return;
         }
@@ -142,6 +176,7 @@ async function confirmPackage(packageOption) {
         window.location.assign(responseData.init_point);
     } catch (error) {
         errorMessage.value = error.message || 'Ocurrió un problema de conexión.';
+        notify.error('No fue posible iniciar el pago', errorMessage.value);
     } finally {
         confirmingPackageId.value = null;
     }
@@ -157,10 +192,17 @@ onMounted(loadPackages);
         <div class="mx-auto max-w-5xl space-y-7">
             <div class="flex flex-wrap items-end justify-between gap-5">
                 <div>
-                    <Link href="/events" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-700">
-                        <svg class="size-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H4m5 5-5-5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                        Volver a mis eventos
-                    </Link>
+                    <div class="flex flex-wrap items-center gap-3 text-sm font-semibold">
+                        <Link href="/events" class="group inline-flex items-center gap-2 text-slate-500 transition hover:text-blue-700">
+                            <AppIcon name="arrow-left" :size="16" class="transition-transform duration-200 group-hover:-translate-x-0.5" />
+                            Mis eventos
+                        </Link>
+                        <span class="text-slate-300">/</span>
+                        <Link :href="`/events/${event.id}`" class="inline-flex items-center gap-2 text-blue-600 transition hover:text-blue-800">
+                            Ver evento
+                            <AppIcon name="arrow-right" :size="14" />
+                        </Link>
+                    </div>
                     <p class="mt-5 text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Siguiente paso</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Elige tu paquete de proveedores</h1>
                     <p class="mt-2 text-sm text-slate-600">{{ event.name }} · {{ event.category }}</p>
@@ -172,27 +214,45 @@ onMounted(loadPackages);
                 </div>
             </div>
 
-            <p v-if="errorMessage" class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+            <div v-if="errorMessage" class="animate-pop-in flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                <AppIcon name="alert-triangle" :size="18" class="mt-0.5 shrink-0" />
                 {{ errorMessage }}
-            </p>
+            </div>
+
+            <div v-if="!isLoading && packages.length" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div class="relative">
+                    <AppIcon name="search" :size="16" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input v-model="packageSearch" type="search" placeholder="Buscar paquete o proveedor…" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
+                </div>
+                <p class="mt-2 text-xs text-slate-500">Mostrando {{ visiblePackages.length }} de {{ packages.length }} paquetes recomendados.</p>
+            </div>
 
             <div v-if="isLoading" class="grid gap-5 md:grid-cols-2">
                 <div v-for="placeholder in 2" :key="placeholder" class="h-72 animate-pulse rounded-3xl border border-slate-200 bg-white"></div>
             </div>
 
-            <div v-else-if="packages.length" class="grid gap-5 md:grid-cols-2">
-                <article v-for="packageOption in packages" :key="packageOption.id" class="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-6">
+            <div v-else-if="packages.length" class="stagger-cards grid gap-5 md:grid-cols-2">
+                <article v-for="packageOption in visiblePackages" :key="packageOption.id" class="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-950/5 sm:p-6">
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-xs font-bold uppercase tracking-wide text-blue-600">{{ packageOption.category }}</p>
+                            <p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-600">
+                                <AppIcon name="layout-grid" :size="13" />
+                                {{ packageOption.category }}
+                            </p>
                             <h2 class="mt-1 text-xl font-bold text-slate-950">{{ packageOption.name }}</h2>
                         </div>
-                        <span class="shrink-0 rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Recomendado</span>
+                        <StatusBadge status="info" label="Recomendado" show-icon />
                     </div>
                     <p v-if="packageOption.description" class="mt-3 text-sm leading-6 text-slate-600">{{ packageOption.description }}</p>
 
                     <div v-if="packageOption.providers.length" class="mt-5 space-y-2 border-t border-slate-100 pt-4">
-                        <p class="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Incluye</p>
+                        <div class="mb-3 flex items-center justify-between gap-3">
+                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Incluye · {{ selectedCount(packageOption) }}/{{ packageOption.providers.length }}</p>
+                            <div class="flex gap-2 text-[11px] font-bold">
+                                <button type="button" class="text-blue-600 transition hover:text-blue-800" @click="selectAllProviders(packageOption)">Todo</button>
+                                <button type="button" class="text-slate-400 transition hover:text-slate-700" @click="clearProviders(packageOption)">Ninguno</button>
+                            </div>
+                        </div>
                         <label v-for="provider in packageOption.providers" :key="provider.id" class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-100 px-3 py-3 transition hover:border-blue-100 hover:bg-blue-50/50">
                             <input v-model="packageOption.selectedProviderIds" type="checkbox" :value="provider.id" class="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                             <span class="min-w-0 flex-1">
@@ -209,13 +269,19 @@ onMounted(loadPackages);
                             <p class="text-xs font-semibold text-slate-500">Precio real de referencia</p>
                             <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950">{{ formatCurrency(packageTotal(packageOption)) }}</p>
                             <p class="mt-1 text-xs font-medium text-blue-700">Para pruebas, se cobrará $1 MXN</p>
+                            <p v-if="packageTotal(packageOption) > availableBudget" class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
+                                <AppIcon name="alert-triangle" :size="12" />
+                                Supera tu presupuesto disponible
+                            </p>
                         </div>
                         <button
                             type="button"
                             :disabled="confirmingPackageId !== null || !packageOption.selectedProviderIds.length || packageTotal(packageOption) > availableBudget"
-                            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-slate-300"
+                            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0"
                             @click="confirmPackage(packageOption)"
                         >
+                            <LoadingSpinner v-if="confirmingPackageId === packageOption.id" :size="15" label="Preparando pago" />
+                            <AppIcon v-else name="credit-card" :size="15" />
                             {{ confirmingPackageId === packageOption.id ? 'Preparando pago…' : 'Pagar $1 MXN' }}
                         </button>
                     </div>
@@ -223,12 +289,12 @@ onMounted(loadPackages);
             </div>
 
             <section v-else class="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-sm">
-                <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-blue-600">
-                    <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M7.5 9h9m-9 4h6" /></svg>
+                <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-blue-600 animate-float">
+                    <AppIcon name="layout-grid" :size="27" :stroke-width="1.6" />
                 </span>
                 <h2 class="mt-4 text-lg font-bold text-slate-950">Aún no hay paquetes recomendados</h2>
                 <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">No encontramos paquetes de {{ event.category }} dentro de tu presupuesto disponible. Puedes volver a tus eventos y continuar después.</p>
-                <Link href="/events" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-600">Volver a mis eventos</Link>
+                <Link href="/events" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mis eventos</Link>
             </section>
         </div>
     </AuthenticatedLayout>

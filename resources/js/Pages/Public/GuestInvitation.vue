@@ -9,6 +9,10 @@
 
 import { computed, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
+import AppIcon from '../../Components/AppIcon.vue';
+import LoadingSpinner from '../../Components/LoadingSpinner.vue';
+import StatusBadge from '../../Components/StatusBadge.vue';
+import { notify } from '../../composables/useToast';
 
 const props = defineProps({
     qrToken: { type: String, required: true },
@@ -21,6 +25,96 @@ const errorMessage = ref('');
 const eventDetails = computed(() => invitation.value?.event ?? null);
 const venueDetails = computed(() => invitation.value?.venue ?? null);
 const guestDetails = computed(() => invitation.value?.guest ?? null);
+const eventCountdown = computed(() => {
+    if (!eventDetails.value?.date) {
+        return '';
+    }
+
+    const eventDate = new Date(`${String(eventDetails.value.date).slice(0, 10)}T12:00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.ceil((eventDate - today) / 86400000);
+
+    if (days < 0) return 'Evento finalizado';
+    if (days === 0) return '¡Hoy es el gran día!';
+    if (days === 1) return 'Falta 1 día';
+
+    return `Faltan ${days} días`;
+});
+const mapUrl = computed(() => {
+    const query = [venueDetails.value?.name, venueDetails.value?.address].filter(Boolean).join(', ');
+
+    return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : '';
+});
+
+function inviteSummary() {
+    return [eventDetails.value?.name, formatDate(eventDetails.value?.date), venueDetails.value?.name].filter(Boolean).join(' · ');
+}
+
+async function shareInvitation() {
+    const shareData = { title: eventDetails.value?.name ?? 'Invitación', text: inviteSummary(), url: window.location.href };
+
+    if (navigator.share) {
+        try {
+            await navigator.share(shareData);
+
+            return;
+        } catch {
+            return;
+        }
+    }
+
+    await navigator.clipboard.writeText(window.location.href);
+    notify.success('Enlace copiado', 'Comparte esta invitación con quien quieras.');
+}
+
+function copyAddress() {
+    const address = venueDetails.value?.address;
+
+    if (!address) {
+        return;
+    }
+
+    navigator.clipboard.writeText(address)
+        .then(() => notify.success('Dirección copiada', address))
+        .catch(() => notify.error('No se pudo copiar', 'Selecciona la dirección manualmente.'));
+}
+
+function toCalendarDate(date) {
+    return String(date).replaceAll('-', '').replaceAll(':', '').slice(0, 8);
+}
+
+function downloadCalendar() {
+    if (!eventDetails.value?.date) {
+        return;
+    }
+
+    const day = toCalendarDate(eventDetails.value.date);
+    const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Bigbitbyte//Gestor de Fiestas//ES',
+        'BEGIN:VEVENT',
+        `UID:event-${props.qrToken}@gestordefiestas`,
+        `DTSTAMP:${day}T120000Z`,
+        `DTSTART:${day}T120000`,
+        `DTEND:${day}T180000`,
+        `SUMMARY:${eventDetails.value.name ?? 'Evento'}`,
+        `LOCATION:${[venueDetails.value?.name, venueDetails.value?.address].filter(Boolean).join(', ')}`,
+        `DESCRIPTION:${inviteSummary()}`,
+        'END:VEVENT',
+        'END:VCALENDAR',
+    ];
+    const blob = new Blob([lines.join(String.fromCharCode(13, 10))], { type: 'text/calendar;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+
+    anchor.href = url;
+    anchor.download = 'invitacion-evento.ics';
+    anchor.click();
+    window.URL.revokeObjectURL(url);
+    notify.success('Calendario descargado', 'Abre el archivo para guardar la fecha del evento.');
+}
 
 function formatDate(value) {
     if (!value) {
@@ -64,36 +158,86 @@ onMounted(loadInvitation);
 
     <main class="min-h-screen bg-slate-100 px-4 py-10 text-slate-900">
         <section class="mx-auto max-w-3xl space-y-6">
-            <header class="rounded-3xl bg-blue-600 px-6 py-10 text-white shadow-lg shadow-blue-600/20 sm:px-10">
-                <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Invitación personal</p>
+            <header class="animate-fade-up relative overflow-hidden rounded-3xl bg-blue-600 px-6 py-10 text-white shadow-lg shadow-blue-600/20 sm:px-10">
+                <AppIcon name="party" :size="150" :stroke-width="1" class="pointer-events-none absolute -right-6 -top-8 text-white/10" />
+                <p class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-blue-200">
+                    <AppIcon name="ticket" :size="14" />
+                    Invitación personal
+                </p>
                 <h1 class="mt-3 text-3xl font-bold sm:text-4xl">{{ eventDetails?.name ?? 'Cargando evento…' }}</h1>
-                <p v-if="guestDetails" class="mt-3 text-blue-100">Para {{ guestDetails.name }}</p>
+                <p v-if="eventCountdown" class="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white backdrop-blur">
+                    <AppIcon name="clock" :size="13" />
+                    {{ eventCountdown }}
+                </p>
+                <p v-if="guestDetails" class="mt-3 flex flex-wrap items-center gap-2 text-blue-100">
+                    <AppIcon name="user" :size="16" />
+                    Para {{ guestDetails.name }}
+                    <StatusBadge v-if="guestDetails.invitation_status" :status="guestDetails.invitation_status" :label="guestDetails.invitation_status_label" show-icon class="!border-white/20 !bg-white/10 !text-white" />
+                </p>
             </header>
 
-            <p v-if="isLoading" class="rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500">Cargando invitación…</p>
-            <p v-else-if="errorMessage" class="rounded-xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm font-semibold text-rose-700" role="alert">{{ errorMessage }}</p>
+            <div v-if="isLoading" class="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500">
+                <LoadingSpinner :size="17" label="Cargando invitación" />
+                Cargando invitación…
+            </div>
+            <div v-else-if="errorMessage" class="flex items-start justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm font-semibold text-rose-700" role="alert">
+                <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />
+                {{ errorMessage }}
+            </div>
 
             <template v-else-if="eventDetails">
-                <dl class="grid gap-4 sm:grid-cols-2">
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Fecha</dt>
-                        <dd class="mt-2 text-lg font-bold">{{ formatDate(eventDetails.date) }}</dd>
+                <dl class="stagger-cards grid gap-4 sm:grid-cols-2">
+                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                        <span class="grid size-9 place-items-center rounded-lg bg-blue-50 text-blue-600">
+                            <AppIcon name="calendar" :size="17" />
+                        </span>
+                        <dt class="mt-3 text-xs font-bold uppercase tracking-wide text-slate-500">Fecha</dt>
+                        <dd class="mt-1 text-lg font-bold">{{ formatDate(eventDetails.date) }}</dd>
                     </div>
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Salón</dt>
-                        <dd class="mt-2 text-lg font-bold">{{ venueDetails?.name ?? 'Por definir' }}</dd>
+                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                        <span class="grid size-9 place-items-center rounded-lg bg-violet-50 text-violet-600">
+                            <AppIcon name="map-pin" :size="17" />
+                        </span>
+                        <dt class="mt-3 text-xs font-bold uppercase tracking-wide text-slate-500">Salón</dt>
+                        <dd class="mt-1 text-lg font-bold">{{ venueDetails?.name ?? 'Por definir' }}</dd>
                         <dd class="mt-1 text-sm text-slate-500">{{ venueDetails?.address ?? 'Dirección por definir' }}</dd>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <a v-if="mapUrl" :href="mapUrl" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-2.5 py-1.5 text-xs font-bold text-violet-700 transition hover:bg-violet-100">
+                                <AppIcon name="map-pin" :size="12" />
+                                Ver mapa
+                            </a>
+                            <button v-if="venueDetails?.address" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50" @click="copyAddress">
+                                <AppIcon name="copy" :size="12" />
+                                Copiar dirección
+                            </button>
+                        </div>
                     </div>
                 </dl>
+
+                <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0" @click="downloadCalendar">
+                        <AppIcon name="calendar" :size="16" />
+                        Agregar al calendario
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 active:translate-y-0" @click="shareInvitation">
+                        <AppIcon name="external-link" :size="16" />
+                        Compartir invitación
+                    </button>
+                </div>
 
                 <div v-if="eventDetails.rules" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold uppercase tracking-wide text-slate-500">Reglamento</h2>
                     <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{{ eventDetails.rules }}</p>
                 </div>
 
-                <div v-if="invitation.reservation" class="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
-                    <h2 class="font-bold">Tu lugar</h2>
-                    <p class="mt-1">Mesa {{ invitation.reservation.table_number }} · Silla {{ invitation.reservation.seat_number }}</p>
+                <div v-if="invitation.reservation" class="animate-pop-in flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-emerald-600 shadow-sm">
+                        <AppIcon name="chair" :size="17" />
+                    </span>
+                    <div>
+                        <h2 class="font-bold">Tu lugar</h2>
+                        <p class="mt-1">Mesa {{ invitation.reservation.table_number }} · Silla {{ invitation.reservation.seat_number }}</p>
+                    </div>
                 </div>
             </template>
         </section>

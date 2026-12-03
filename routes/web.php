@@ -18,12 +18,11 @@ use App\Http\Controllers\PaymentSimulationController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PublicGuestController;
 use App\Http\Controllers\WebAuthController;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Inertia\Response;
 
-Route::get('/', function (): RedirectResponse {
-    return to_route(auth()->check() ? 'web.events.index' : 'login');
-});
+Route::get('/', fn (): Response => Inertia::render('Landing'))->name('home');
 
 Route::get('/invitacion/{qr_token}', [PublicGuestController::class, 'invitation'])
     ->whereUuid('qr_token')
