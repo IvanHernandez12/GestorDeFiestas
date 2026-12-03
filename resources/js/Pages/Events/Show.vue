@@ -20,6 +20,12 @@ const props = defineProps({
     },
 });
 
+function eventGuestCategories(event) {
+    const categories = event.guest_categories ?? event.guestCategories;
+
+    return Array.isArray(categories) ? categories : [];
+}
+
 const editableTables = ref([...(props.event.tables ?? [])]);
 const editableSpaces = ref([...(props.event.eventSpaces ?? [])]);
 
@@ -40,9 +46,13 @@ watch(
 const tabs = ['Invitados', 'Salón', 'QR', 'Seguimiento', 'Evento', 'Info'];
 const activeTab = ref('Salón');
 const guests = ref([]);
+const guestCategories = ref(eventGuestCategories(props.event));
 const selectedGuest = ref(null);
 const isLoadingGuests = ref(false);
 const isAddingGuest = ref(false);
+const isCreatingCategory = ref(false);
+const isCategoryFormVisible = ref(false);
+const newCategoryName = ref('');
 const guestSuccess = ref('');
 const guestError = ref('');
 const invitationSuccess = ref('');
@@ -53,7 +63,6 @@ const photos = ref([]);
 const guestForm = ref({ name: '', email: '', category_id: '' });
 const photoInput = ref(null);
 
-const guestCategories = computed(() => props.event.guestCategories ?? []);
 const guestCountsByCategory = computed(() => guests.value.reduce((counts, guest) => {
     const categoryId = guest.category_id;
 
@@ -61,6 +70,13 @@ const guestCountsByCategory = computed(() => guests.value.reduce((counts, guest)
 
     return counts;
 }, {}));
+
+watch(
+    () => props.event.guest_categories ?? props.event.guestCategories,
+    () => {
+        guestCategories.value = eventGuestCategories(props.event);
+    },
+);
 const selectedGuestQrValue = computed(() => selectedGuest.value?.qr_token ?? '');
 const invitationUrl = computed(() => selectedGuest.value
     ? `${window.location.origin}/invitacion/${selectedGuest.value.qr_token}`
@@ -145,6 +161,49 @@ function getValidationMessage(responseData) {
         || 'No fue posible completar la operación.';
 }
 
+async function createGuestCategory() {
+    if (isCreatingCategory.value) {
+        return;
+    }
+
+    guestSuccess.value = '';
+    guestError.value = '';
+    isCreatingCategory.value = true;
+
+    try {
+        const response = await fetch(`/api/events/${props.event.id}/categories`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': getXsrfToken(),
+            },
+            body: JSON.stringify({ name: newCategoryName.value.trim() }),
+        });
+        const responseData = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(getValidationMessage(responseData));
+        }
+
+        guestCategories.value = [...guestCategories.value, responseData];
+
+        if (Number(responseData.guest_count) > 0 && !guestForm.value.category_id) {
+            guestForm.value.category_id = responseData.id;
+        }
+
+        newCategoryName.value = '';
+        isCategoryFormVisible.value = false;
+        guestSuccess.value = 'Categoría creada correctamente.';
+    } catch (error) {
+        guestError.value = error.message || 'No fue posible crear la categoría.';
+    } finally {
+        isCreatingCategory.value = false;
+    }
+}
+
 async function loadGuests() {
     isLoadingGuests.value = true;
     guestError.value = '';
@@ -152,7 +211,7 @@ async function loadGuests() {
 
     try {
         const response = await fetch(`/api/events/${props.event.id}/guests`, {
-            credentials: 'same-origin',
+            credentials: 'include',
             headers: {
                 Accept: 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
@@ -202,7 +261,7 @@ async function addGuest() {
     try {
         const response = await fetch(`/api/events/${props.event.id}/guests`, {
             method: 'POST',
-            credentials: 'same-origin',
+            credentials: 'include',
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
@@ -258,10 +317,11 @@ async function sendGuestInvitation() {
 
         const response = await fetch(`/api/events/${props.event.id}/guests/${selectedGuest.value.id}/invitation`, {
             method: 'POST',
+            credentials: 'include',
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': getXsrfToken(),
+                'X-XSRF-TOKEN': getXsrfToken(),
             },
             body: JSON.stringify({ qr_png: qrPng }),
         });
@@ -379,13 +439,26 @@ function addPhotos(event) {
                     </section>
 
                     <section v-else-if="activeTab === 'Invitados'" class="space-y-6" role="tabpanel" aria-label="Invitados">
-                        <div>
-                            <h2 class="text-xl font-bold text-slate-950">Lista de invitados</h2>
-                            <p class="mt-1 text-sm text-slate-500">Agrega y organiza a las personas que asistirán.</p>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h2 class="text-xl font-bold text-slate-950">Lista de invitados</h2>
+                                <p class="mt-1 text-sm text-slate-500">Agrega y organiza a las personas que asistirán.</p>
+                            </div>
+                            <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm font-bold text-blue-700 transition hover:bg-blue-50" @click="isCategoryFormVisible = !isCategoryFormVisible; guestError = ''">
+                                <span class="text-lg leading-none">+</span>
+                                Nueva Categoría
+                            </button>
                         </div>
                         <p v-if="guestSuccess" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">{{ guestSuccess }}</p>
                         <p v-if="guestError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800" role="alert">{{ guestError }}</p>
-                        <p v-if="!guestCategories.length" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Agrega categorías de invitados a este evento antes de registrar invitados.</p>
+                        <form v-if="isCategoryFormVisible" class="flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4" @submit.prevent="createGuestCategory">
+                            <label class="min-w-56 flex-1 space-y-1.5 text-sm font-semibold text-slate-700">Nombre de la categoría
+                                <input v-model.trim="newCategoryName" required maxlength="100" type="text" placeholder="Ej. Familia, Amigos" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                            </label>
+                            <button type="submit" :disabled="isCreatingCategory || !newCategoryName.trim()" class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">{{ isCreatingCategory ? 'Creando…' : 'Crear categoría' }}</button>
+                            <button type="button" :disabled="isCreatingCategory" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400" @click="isCategoryFormVisible = false; newCategoryName = ''">Cancelar</button>
+                        </form>
+                        <p v-if="!guestCategories.length" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No hay categorías para este evento. Usa “Nueva Categoría” para crear una y después registrar invitados.</p>
                         <form class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto]" @submit.prevent="addGuest">
                             <label class="space-y-1.5 text-sm font-semibold text-slate-700">Nombre
                                 <input v-model="guestForm.name" required type="text" placeholder="Nombre del invitado" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
@@ -395,7 +468,7 @@ function addPhotos(event) {
                             </label>
                             <label class="space-y-1.5 text-sm font-semibold text-slate-700">Categoría
                                 <select v-model="guestForm.category_id" required class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
-                                    <option disabled value="">Selecciona una categoría</option>
+                                    <option disabled value="">{{ guestCategories.length ? 'Selecciona una categoría' : 'No hay categorías disponibles' }}</option>
                                     <option v-for="category in guestCategories" :key="category.id" :value="category.id" :disabled="isCategoryFull(category)">{{ category.name }} · {{ guestCountsByCategory[category.id] ?? 0 }}/{{ category.guest_count }}</option>
                                 </select>
                             </label>

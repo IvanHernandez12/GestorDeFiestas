@@ -110,18 +110,22 @@ test('updates and deletes an owned space', function (): void {
         ->patchJson("/events/{$event->id}/spaces/{$space->id}", [
             'name' => 'Mesa de regalos',
             'type' => 'gift_table',
-            'width' => 150,
+            'width' => 200,
+            'height' => 120,
             'position_y' => 320,
         ])
         ->assertOk()
         ->assertJsonPath('name', 'Mesa de regalos')
         ->assertJsonPath('type', 'gift_table')
-        ->assertJsonPath('width', 150);
+        ->assertJsonPath('width', 200)
+        ->assertJsonPath('height', 120);
 
     $this->assertDatabaseHas('event_spaces', [
         'id' => $space->id,
         'name' => 'Mesa de regalos',
         'type' => 'gift_table',
+        'width' => 200,
+        'height' => 120,
         'position_y' => 320,
     ]);
 

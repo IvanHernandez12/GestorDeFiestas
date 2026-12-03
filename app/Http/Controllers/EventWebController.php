@@ -54,9 +54,15 @@ class EventWebController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $event = $user->events()
-            ->with(['venue', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers'])
-            ->findOrFail($eventId);
+        $event = $user->events()->findOrFail($eventId);
+        $event->eventSpaces()->firstOrCreate(['type' => 'main_stage'], [
+            'name' => 'ESCENARIO',
+            'position_x' => 450,
+            'position_y' => 51,
+            'width' => 300,
+            'height' => 54,
+        ]);
+        $event->load(['venue', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers']);
 
         return Inertia::render('Events/Show', [
             'event' => $event,
@@ -108,6 +114,8 @@ class EventWebController extends Controller
         $validated = $request->validate([
             'position_x' => ['required', 'numeric', 'min:0', 'max:1000'],
             'position_y' => ['required', 'numeric', 'min:0', 'max:700'],
+            'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
+            'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
         ]);
 
         $user = $request->user();
@@ -117,6 +125,13 @@ class EventWebController extends Controller
         $table = DB::transaction(function () use ($event, $tableId, $validated): Table {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
+
+            if ($table->shape === 'round' && (isset($validated['width']) || isset($validated['height']))) {
+                $diameter = $validated['width'] ?? $validated['height'];
+                $validated['width'] = $diameter;
+                $validated['height'] = $diameter;
+            }
+
             $table->update($validated);
 
             return $table;
@@ -126,6 +141,8 @@ class EventWebController extends Controller
             'id' => $table->id,
             'position_x' => $table->position_x,
             'position_y' => $table->position_y,
+            'width' => $table->width,
+            'height' => $table->height,
         ]);
     }
 

@@ -54,6 +54,13 @@ class EventSpaceController extends Controller
         $event = $user->events()->findOrFail($eventId);
         $validated = $request->validate($this->rules(false));
         $space = $event->eventSpaces()->findOrFail($spaceId);
+
+        if ($space->type === 'main_stage' && isset($validated['type'])) {
+            return response()->json([
+                'message' => 'El tipo del escenario principal no se puede cambiar.',
+            ], 422);
+        }
+
         $space->update($validated);
 
         return response()->json($space);
@@ -69,6 +76,13 @@ class EventSpaceController extends Controller
 
         $event = $user->events()->findOrFail($eventId);
         $space = $event->eventSpaces()->findOrFail($spaceId);
+
+        if ($space->type === 'main_stage') {
+            return response()->json([
+                'message' => 'El escenario principal no se puede eliminar.',
+            ], 422);
+        }
+
         $space->delete();
 
         return response()->json(['id' => $spaceId]);

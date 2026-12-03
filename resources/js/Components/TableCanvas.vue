@@ -7,7 +7,7 @@
  * @descripción Renderiza y organiza mesas, espacios y sillas reservadas en el plano del salón.
  */
 
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 const props = defineProps({
     event: {
@@ -30,7 +30,14 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'tables-change', 'spaces-change', 'guest-seat-change', 'guests-refresh']);
 const canvasWidth = 900;
-const shapeOptions = ['round', 'square', 'rectangle'];
+const mainStagePreset = {
+    value: 'main_stage',
+    label: 'Escenario principal',
+    color: '#15803d',
+    stroke: '#166534',
+    width: 300,
+    height: 54,
+};
 const spaceTypeOptions = [
     { value: 'bar', label: 'Bar', color: '#fed7aa', stroke: '#ea580c', width: 180, height: 90 },
     { value: 'dance_floor', label: 'Pista de baile', color: '#ede9fe', stroke: '#7c3aed', width: 260, height: 180 },
@@ -43,11 +50,113 @@ const spaceTypeOptions = [
 const pendingRequests = ref(0);
 const isSaving = computed(() => pendingRequests.value > 0);
 const saveError = ref('');
-const selectedTableId = ref(null);
+const selectedTableIds = ref([]);
 const selectedSpaceId = ref(null);
 const newSpaceType = ref('bar');
 const tableNodes = ref([]);
 const spaceNodes = ref([]);
+const tableTransformer = ref(null);
+const elementShapeNodes = new Map();
+const selectedTables = computed(() => tableNodes.value.filter((table) => selectedTableIds.value.includes(table.id)));
+const selectedTable = computed(() => selectedTables.value.length === 1 ? selectedTables.value[0] : null);
+const selectedTableShape = computed(() => {
+    const shape = selectedTables.value[0]?.shape;
+
+    return selectedTables.value.every((table) => table.shape === shape) ? shape : '';
+});
+const selectedSpace = computed(() => spaceNodes.value.find((space) => space.id === selectedSpaceId.value) ?? null);
+let isSavingSelectionTransform = false;
+const tableTransformerConfig = computed(() => {
+    const isTableSelection = selectedTables.value.length > 0;
+    const minimum = isTableSelection ? 40 : 60;
+    const maximum = isTableSelection ? 200 : 600;
+
+    return {
+        rotateEnabled: false,
+        keepRatio: selectedTable.value?.shape === 'round',
+        flipEnabled: false,
+        enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+        anchorSize: 10,
+        anchorFill: '#ffffff',
+        anchorStroke: '#2563eb',
+        borderStroke: '#2563eb',
+        boundBoxFunc: (oldBox, newBox) => {
+            if (newBox.width < minimum || newBox.height < minimum || newBox.width > maximum || newBox.height > maximum) {
+                return oldBox;
+            }
+
+            return newBox;
+        },
+    };
+});
+
+function setElementShapeNode(elementType, elementId, nodeRef) {
+    const key = elementType + ':' + elementId;
+
+    if (nodeRef) {
+        elementShapeNodes.set(key, nodeRef.getNode());
+    } else {
+        elementShapeNodes.delete(key);
+    }
+}
+
+function clearTableTransformer() {
+    const transformer = tableTransformer.value?.getNode();
+
+    if (transformer) {
+        transformer.nodes([]);
+        transformer.getLayer()?.batchDraw();
+    }
+}
+
+function attachSelectedTables() {
+    const transformer = tableTransformer.value?.getNode();
+
+    if (!transformer) {
+        return;
+    }
+
+    const nodes = selectedTableIds.value
+        .map((tableId) => elementShapeNodes.get('table:' + tableId))
+        .filter(Boolean);
+
+    transformer.nodes(nodes);
+    transformer.getLayer()?.batchDraw();
+}
+
+function selectTable(table, event) {
+    if (event?.evt?.shiftKey) {
+        selectedTableIds.value = selectedTableIds.value.includes(table.id)
+            ? selectedTableIds.value.filter((tableId) => tableId !== table.id)
+            : [...selectedTableIds.value, table.id];
+    } else {
+        selectedTableIds.value = [table.id];
+    }
+
+    selectedSpaceId.value = null;
+    attachSelectedTables();
+}
+
+function selectSpace(space) {
+    selectedSpaceId.value = space.id;
+    selectedTableIds.value = [];
+
+    const spaceNode = elementShapeNodes.get('space:' + space.id);
+    const transformer = tableTransformer.value?.getNode();
+
+    if (spaceNode && transformer) {
+        transformer.nodes([spaceNode]);
+        transformer.getLayer()?.batchDraw();
+    }
+}
+
+function handleStageClick(event) {
+    if (event.target === event.target.getStage()) {
+        selectedTableIds.value = [];
+        selectedSpaceId.value = null;
+        clearTableTransformer();
+    }
+}
 
 function normalizeTable(table, index) {
     const width = Number(table.width) || 76;
@@ -56,7 +165,7 @@ function normalizeTable(table, index) {
 
     return {
         ...table,
-        shape: shapeOptions.includes(table.shape) ? table.shape : 'round',
+        shape: table.shape === 'round' ? 'round' : 'rectangle',
         width,
         height,
         capacity: Number(table.capacity) || 8,
@@ -74,12 +183,14 @@ function syncTables(tables) {
             return firstPriority - secondPriority || Number(firstTable.table_number) - Number(secondTable.table_number);
         })
         .map((table, index) => normalizeTable(table, index));
+    selectedTableIds.value = selectedTableIds.value.filter((tableId) => tableNodes.value.some((table) => table.id === tableId));
 }
 
 watch(() => props.tables, syncTables, { immediate: true });
 
 function normalizeSpace(space, index) {
-    const preset = spaceType(space.type);
+    const type = space.type === 'main_stage' ? 'main_stage' : spaceType(space.type).value;
+    const preset = spaceType(type);
     const width = Number(space.width) || preset.width;
     const height = Number(space.height) || preset.height;
     const hasPosition = Number(space.position_x) !== 0 || Number(space.position_y) !== 0;
@@ -87,7 +198,7 @@ function normalizeSpace(space, index) {
     return {
         ...space,
         name: space.name || preset.label,
-        type: preset.value,
+        type,
         width,
         height,
         x: hasPosition ? Number(space.position_x) : 60 + (index % 3) * 280,
@@ -101,8 +212,6 @@ function syncSpaces(spaces) {
 
 watch(() => props.spaces, syncSpaces, { immediate: true });
 
-const selectedTable = computed(() => tableNodes.value.find((table) => table.id === selectedTableId.value) ?? null);
-const selectedSpace = computed(() => spaceNodes.value.find((space) => space.id === selectedSpaceId.value) ?? null);
 const maxTableHeight = computed(() => tableNodes.value.reduce((maximum, table) => Math.max(maximum, Number(table.height) || 76), 76));
 const canvasHeight = computed(() => {
     const tableRows = Math.ceil(tableNodes.value.length / 6) * (maxTableHeight.value + 39);
@@ -128,6 +237,10 @@ function emitSpaces() {
 }
 
 function spaceType(value) {
+    if (value === 'main_stage') {
+        return mainStagePreset;
+    }
+
     return spaceTypeOptions.find((option) => option.value === value) ?? spaceTypeOptions[spaceTypeOptions.length - 1];
 }
 
@@ -177,8 +290,8 @@ async function savePosition(table, event) {
     const position = event.target.position();
     const previousX = table.x;
     const previousY = table.y;
-    const nextX = Math.max(0, Math.min(1000, position.x));
-    const nextY = Math.max(104, Math.min(700, position.y));
+    const nextX = Math.max(Number(table.width) / 2, Math.min(canvasWidth - Number(table.width) / 2, position.x));
+    const nextY = Math.max(Number(table.height) / 2, Math.min(canvasHeight.value - Number(table.height) / 2, position.y));
 
     table.x = nextX;
     table.y = nextY;
@@ -203,6 +316,86 @@ async function savePosition(table, event) {
     }
 }
 
+async function saveTableTransform(table, event) {
+    const node = event.target;
+    const previous = {
+        x: table.x,
+        y: table.y,
+        width: Number(table.width),
+        height: Number(table.height),
+    };
+    const scaleX = Math.abs(node.scaleX());
+    const scaleY = Math.abs(node.scaleY());
+    const rawWidth = table.shape === 'round' ? node.radius() * 2 * Math.max(scaleX, scaleY) : node.width() * scaleX;
+    const rawHeight = table.shape === 'round' ? rawWidth : node.height() * scaleY;
+    const nextWidth = Math.max(40, Math.min(200, Math.round(rawWidth)));
+    const nextHeight = table.shape === 'round'
+        ? nextWidth
+        : Math.max(40, Math.min(200, Math.round(rawHeight)));
+    const transformedBounds = node.getClientRect();
+    const centerX = transformedBounds.x + transformedBounds.width / 2;
+    const centerY = transformedBounds.y + transformedBounds.height / 2;
+    const nextX = Math.max(nextWidth / 2, Math.min(canvasWidth - nextWidth / 2, centerX));
+    const nextY = Math.max(nextHeight / 2, Math.min(canvasHeight.value - nextHeight / 2, centerY));
+
+    node.scale({ x: 1, y: 1 });
+    if (table.shape !== 'round') {
+        node.offset({ x: nextWidth / 2, y: nextHeight / 2 });
+    }
+    node.position({ x: nextX, y: nextY });
+
+    if (table.shape === 'round') {
+        node.radius(nextWidth / 2);
+    } else {
+        node.width(nextWidth);
+        node.height(nextHeight);
+    }
+
+    table.x = nextX;
+    table.y = nextY;
+    table.width = nextWidth;
+    table.height = nextHeight;
+    saveError.value = '';
+    pendingRequests.value++;
+
+    try {
+        const savedTable = await requestJson('/events/' + props.event.id + '/tables/' + table.id + '/position', 'PATCH', {
+            position_x: nextX,
+            position_y: nextY,
+            width: nextWidth,
+            height: nextHeight,
+        });
+
+        table.position_x = savedTable.position_x;
+        table.position_y = savedTable.position_y;
+        table.width = Number(savedTable.width);
+        table.height = Number(savedTable.height);
+        emitTables();
+    } catch (error) {
+        table.x = previous.x;
+        table.y = previous.y;
+        table.width = previous.width;
+        table.height = previous.height;
+        if (table.shape !== 'round') {
+            node.offset({ x: previous.width / 2, y: previous.height / 2 });
+        }
+        node.position({ x: previous.x, y: previous.y });
+
+        if (table.shape === 'round') {
+            node.radius(previous.width / 2);
+        } else {
+            node.width(previous.width);
+            node.height(previous.height);
+        }
+
+        saveError.value = error.message;
+    } finally {
+        pendingRequests.value--;
+        tableTransformer.value?.getNode()?.forceUpdate();
+        node.getLayer()?.batchDraw();
+    }
+}
+
 async function patchTable(table, changes) {
     saveError.value = '';
     pendingRequests.value++;
@@ -215,6 +408,8 @@ async function patchTable(table, changes) {
             tableNodes.value[index] = normalizeTable({ ...tableNodes.value[index], ...savedTable }, index);
         }
 
+        await nextTick();
+        attachSelectedTables();
         emitTables();
 
         if (changes.capacity !== undefined) {
@@ -224,6 +419,71 @@ async function patchTable(table, changes) {
         saveError.value = error.message;
     } finally {
         pendingRequests.value--;
+    }
+}
+
+async function changeSelectedTablesShape(shape) {
+    const tablesToUpdate = [...selectedTables.value];
+
+    if (!tablesToUpdate.length || !['round', 'rectangle'].includes(shape)) {
+        return;
+    }
+
+    saveError.value = '';
+    pendingRequests.value += tablesToUpdate.length;
+
+    try {
+        const results = await Promise.allSettled(tablesToUpdate.map((table) => requestJson(
+            `/events/${props.event.id}/tables/${table.id}`,
+            'PATCH',
+            { shape },
+        )));
+
+        results.forEach((result, resultIndex) => {
+            if (result.status === 'rejected') {
+                saveError.value = result.reason?.message ?? 'No fue posible actualizar una de las mesas.';
+
+                return;
+            }
+
+            const table = tablesToUpdate[resultIndex];
+            const index = tableNodes.value.findIndex((node) => node.id === table.id);
+
+            if (index !== -1) {
+                tableNodes.value[index] = normalizeTable({ ...tableNodes.value[index], ...result.value }, index);
+            }
+        });
+
+        await nextTick();
+        attachSelectedTables();
+        emitTables();
+    } finally {
+        pendingRequests.value -= tablesToUpdate.length;
+    }
+}
+
+async function handleTableTransform(table, event) {
+    if (selectedTables.value.length < 2) {
+        await saveTableTransform(table, event);
+
+        return;
+    }
+
+    if (isSavingSelectionTransform) {
+        return;
+    }
+
+    isSavingSelectionTransform = true;
+
+    try {
+        await Promise.all(selectedTables.value.map((selected) => {
+            const node = elementShapeNodes.get('table:' + selected.id);
+
+            return node ? saveTableTransform(selected, { target: node }) : Promise.resolve();
+        }));
+    } finally {
+        isSavingSelectionTransform = false;
+        attachSelectedTables();
     }
 }
 
@@ -244,7 +504,10 @@ async function addTable() {
         });
 
         tableNodes.value.push(normalizeTable(savedTable, index));
-        selectedTableId.value = savedTable.id;
+        selectedTableIds.value = [savedTable.id];
+        selectedSpaceId.value = null;
+        await nextTick();
+        selectTable(savedTable);
         emitTables();
     } catch (error) {
         saveError.value = error.message;
@@ -265,8 +528,9 @@ async function deleteTable(table) {
         await requestJson(`/events/${props.event.id}/tables/${table.id}`, 'DELETE');
         tableNodes.value = tableNodes.value.filter((node) => node.id !== table.id);
 
-        if (selectedTableId.value === table.id) {
-            selectedTableId.value = null;
+        if (selectedTableIds.value.includes(table.id)) {
+            selectedTableIds.value = selectedTableIds.value.filter((tableId) => tableId !== table.id);
+            attachSelectedTables();
         }
 
         emitTables();
@@ -282,8 +546,8 @@ async function saveSpacePosition(space, event) {
     const position = event.target.position();
     const previousX = space.x;
     const previousY = space.y;
-    const nextX = Math.max(0, Math.min(1000, position.x));
-    const nextY = Math.max(104, Math.min(700, position.y));
+    const nextX = Math.max(Number(space.width) / 2, Math.min(canvasWidth - Number(space.width) / 2, position.x));
+    const nextY = Math.max(Number(space.height) / 2, Math.min(canvasHeight.value - Number(space.height) / 2, position.y));
 
     space.x = nextX;
     space.y = nextY;
@@ -308,6 +572,65 @@ async function saveSpacePosition(space, event) {
         saveError.value = error.message;
     } finally {
         pendingRequests.value--;
+    }
+}
+
+async function saveSpaceTransform(space, event) {
+    const node = event.target;
+    const previous = {
+        x: space.x,
+        y: space.y,
+        width: Number(space.width),
+        height: Number(space.height),
+    };
+    const nextWidth = Math.max(60, Math.min(600, Math.round(node.width() * Math.abs(node.scaleX()))));
+    const nextHeight = Math.max(60, Math.min(600, Math.round(node.height() * Math.abs(node.scaleY()))));
+    const transformedBounds = node.getClientRect();
+    const centerX = transformedBounds.x + transformedBounds.width / 2;
+    const centerY = transformedBounds.y + transformedBounds.height / 2;
+    const nextX = Math.max(nextWidth / 2, Math.min(canvasWidth - nextWidth / 2, centerX));
+    const nextY = Math.max(nextHeight / 2, Math.min(canvasHeight.value - nextHeight / 2, centerY));
+
+    node.scale({ x: 1, y: 1 });
+    node.offset({ x: nextWidth / 2, y: nextHeight / 2 });
+    node.position({ x: nextX, y: nextY });
+    node.width(nextWidth);
+    node.height(nextHeight);
+
+    space.x = nextX;
+    space.y = nextY;
+    space.width = nextWidth;
+    space.height = nextHeight;
+    saveError.value = '';
+    pendingRequests.value++;
+
+    try {
+        const savedSpace = await requestJson('/events/' + props.event.id + '/spaces/' + space.id, 'PATCH', {
+            position_x: nextX,
+            position_y: nextY,
+            width: nextWidth,
+            height: nextHeight,
+        });
+
+        space.position_x = savedSpace.position_x;
+        space.position_y = savedSpace.position_y;
+        space.width = Number(savedSpace.width);
+        space.height = Number(savedSpace.height);
+        emitSpaces();
+    } catch (error) {
+        space.x = previous.x;
+        space.y = previous.y;
+        space.width = previous.width;
+        space.height = previous.height;
+        node.offset({ x: previous.width / 2, y: previous.height / 2 });
+        node.position({ x: previous.x, y: previous.y });
+        node.width(previous.width);
+        node.height(previous.height);
+        saveError.value = error.message;
+    } finally {
+        pendingRequests.value--;
+        tableTransformer.value?.getNode()?.forceUpdate();
+        node.getLayer()?.batchDraw();
     }
 }
 
@@ -355,8 +678,9 @@ async function addSpace() {
         });
 
         spaceNodes.value.push(normalizeSpace(savedSpace, index));
-        selectedSpaceId.value = savedSpace.id;
-        selectedTableId.value = null;
+        selectedTableIds.value = [];
+        await nextTick();
+        selectSpace(spaceNodes.value[spaceNodes.value.length - 1]);
         emitSpaces();
     } catch (error) {
         saveError.value = error.message;
@@ -366,6 +690,10 @@ async function addSpace() {
 }
 
 async function deleteSpace(space) {
+    if (space.type === 'main_stage') {
+        return;
+    }
+
     if (!window.confirm(`¿Eliminar el espacio "${space.name}" del plano?`)) {
         return;
     }
@@ -379,6 +707,7 @@ async function deleteSpace(space) {
 
         if (selectedSpaceId.value === space.id) {
             selectedSpaceId.value = null;
+            clearTableTransformer();
         }
 
         emitSpaces();
@@ -418,7 +747,7 @@ async function assignSeat(table, seatNumber, event) {
 function tableConfig(table) {
     const width = Number(table.width) || 76;
     const height = Number(table.height) || 76;
-    const isSelected = selectedTableId.value === table.id;
+    const isSelected = selectedTableIds.value.includes(table.id);
     const isPriority = Number(table.guest_category?.priority) === 1;
 
     return {
@@ -428,10 +757,14 @@ function tableConfig(table) {
         stroke: isSelected ? '#f59e0b' : (isPriority ? '#2563eb' : '#7c3aed'),
         strokeWidth: isSelected ? 5 : 3,
         draggable: true,
-        dragBoundFunc: (position) => ({
-            x: Math.max(width / 2, Math.min(canvasWidth - width / 2, position.x)),
-            y: Math.max(104 + height / 2, Math.min(canvasHeight.value - height / 2, position.y)),
-        }),
+        dragBoundFunc: (position) => boundToStage(position, width, height),
+    };
+}
+
+function boundToStage(position, width, height) {
+    return {
+        x: Math.max(width / 2, Math.min(canvasWidth - width / 2, position.x)),
+        y: Math.max(height / 2, Math.min(canvasHeight.value - height / 2, position.y)),
     };
 }
 
@@ -454,23 +787,21 @@ function labelConfig(table) {
 function spaceConfig(space) {
     const preset = spaceType(space.type);
     const isSelected = selectedSpaceId.value === space.id;
-
+    const width = Number(space.width) || preset.width;
+    const height = Number(space.height) || preset.height;
     return {
         x: space.x,
         y: space.y,
-        width: Number(space.width) || preset.width,
-        height: Number(space.height) || preset.height,
-        offsetX: (Number(space.width) || preset.width) / 2,
-        offsetY: (Number(space.height) || preset.height) / 2,
+        width,
+        height,
+        offsetX: width / 2,
+        offsetY: height / 2,
         fill: preset.color,
         stroke: isSelected ? '#f59e0b' : preset.stroke,
         strokeWidth: isSelected ? 5 : 2,
         cornerRadius: 10,
         draggable: true,
-        dragBoundFunc: (position) => ({
-            x: Math.max((Number(space.width) || preset.width) / 2, Math.min(canvasWidth - (Number(space.width) || preset.width) / 2, position.x)),
-            y: Math.max(104 + (Number(space.height) || preset.height) / 2, Math.min(canvasHeight.value - (Number(space.height) || preset.height) / 2, position.y)),
-        }),
+        dragBoundFunc: (position) => boundToStage(position, width, height),
     };
 }
 
@@ -485,21 +816,37 @@ function spaceLabelConfig(space) {
         align: 'center',
         fontSize: 12,
         fontStyle: 'bold',
-        fill: '#0f172a',
+        fill: space.type === 'main_stage' ? '#ffffff' : '#0f172a',
         listening: false,
     };
 }
 
 function seatConfig(table, seatNumber, guest) {
     const capacity = Math.max(Number(table.capacity) || 8, 1);
-    const angle = ((seatNumber - 1) / capacity) * Math.PI * 2 - Math.PI / 2;
-    const radiusX = Number(table.width) / 2 + 20;
-    const radiusY = Number(table.height) / 2 + 20;
     const isOccupied = guest !== null;
+    let seatX;
+    let seatY;
+
+    if (table.shape === 'round') {
+        const angle = ((seatNumber - 1) / capacity) * Math.PI * 2 - Math.PI / 2;
+        const radius = Number(table.width) / 2 + 18;
+
+        seatX = table.x + Math.cos(angle) * radius;
+        seatY = table.y + Math.sin(angle) * radius;
+    } else {
+        const topSeats = Math.ceil(capacity / 2);
+        const isTopSide = seatNumber <= topSeats;
+        const sideSeatNumber = isTopSide ? seatNumber : seatNumber - topSeats;
+        const sideCapacity = isTopSide ? topSeats : capacity - topSeats;
+        const horizontalSpacing = Number(table.width) / (sideCapacity + 1);
+
+        seatX = table.x - Number(table.width) / 2 + horizontalSpacing * sideSeatNumber;
+        seatY = table.y + (isTopSide ? -1 : 1) * (Number(table.height) / 2 + 18);
+    }
 
     return {
-        x: table.x + Math.cos(angle) * radiusX,
-        y: table.y + Math.sin(angle) * radiusY,
+        x: seatX,
+        y: seatY,
         radius: 9,
         fill: isOccupied ? '#10b981' : '#ffffff',
         stroke: isOccupied ? '#047857' : '#94a3b8',
@@ -560,32 +907,35 @@ function seatLabelConfig(table, seatNumber, guest) {
         <p v-if="saveError" class="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">{{ saveError }}</p>
 
         <div class="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3">
-            <v-stage :config="{ width: canvasWidth, height: canvasHeight }" aria-label="Plano interactivo del salón">
+            <v-stage :config="{ width: canvasWidth, height: canvasHeight }" aria-label="Plano interactivo del salón" @click="handleStageClick">
                 <v-layer>
                     <template v-for="space in spaceNodes" :key="`space-${space.id}`">
                         <v-rect
                             :config="spaceConfig(space)"
-                            @click="selectedSpaceId = space.id; selectedTableId = null"
+                            :ref="(nodeRef) => setElementShapeNode('space', space.id, nodeRef)"
+                            @click="selectSpace(space)"
                             @dragend="saveSpacePosition(space, $event)"
+                            @transformend="saveSpaceTransform(space, $event)"
                         />
                         <v-text :config="spaceLabelConfig(space)" />
                     </template>
-
-                    <v-rect :config="{ x: 300, y: 24, width: 300, height: 54, fill: '#15803d', cornerRadius: 12 }" />
-                    <v-text :config="{ x: 300, y: 41, width: 300, text: 'ESCENARIO', align: 'center', fontSize: 18, fontStyle: 'bold', fill: '#ffffff' }" />
 
                     <template v-for="table in tableNodes" :key="`table-${table.id}`">
                         <v-circle
                             v-if="table.shape === 'round'"
                             :config="{ ...tableConfig(table), radius: Number(table.width) / 2 }"
-                            @click="selectedTableId = table.id; selectedSpaceId = null"
+                            :ref="(nodeRef) => setElementShapeNode('table', table.id, nodeRef)"
+                            @click="selectTable(table, $event)"
                             @dragend="savePosition(table, $event)"
+                            @transformend="handleTableTransform(table, $event)"
                         />
                         <v-rect
                             v-else
                             :config="{ ...tableConfig(table), width: Number(table.width), height: Number(table.height), offsetX: Number(table.width) / 2, offsetY: Number(table.height) / 2, cornerRadius: 8 }"
-                            @click="selectedTableId = table.id; selectedSpaceId = null"
+                            :ref="(nodeRef) => setElementShapeNode('table', table.id, nodeRef)"
+                            @click="selectTable(table, $event)"
                             @dragend="savePosition(table, $event)"
+                            @transformend="handleTableTransform(table, $event)"
                         />
                         <template v-for="seat in table.capacity" :key="`seat-${table.id}-${seat}`">
                             <v-circle :config="seatConfig(table, seat, guestForSeat(table, seat))" />
@@ -593,6 +943,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                         </template>
                         <v-text :config="labelConfig(table)" />
                     </template>
+                    <v-transformer ref="tableTransformer" :config="tableTransformerConfig" />
                 </v-layer>
             </v-stage>
         </div>
@@ -604,6 +955,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                     <p class="text-xs text-slate-500">Los cambios se guardan al modificar cada campo.</p>
                 </div>
                 <button
+                    v-if="selectedSpace.type !== 'main_stage'"
                     type="button"
                     class="rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                     :disabled="isSaving"
@@ -625,44 +977,26 @@ function seatLabelConfig(table, seatNumber, guest) {
                     <select
                         class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
                         :value="selectedSpace.type"
-                        :disabled="isSaving"
+                        :disabled="isSaving || selectedSpace.type === 'main_stage'"
                         @change="changeSpaceType(selectedSpace, $event)"
                     >
+                        <option v-if="selectedSpace.type === 'main_stage'" value="main_stage">Escenario principal</option>
                         <option v-for="option in spaceTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
-                </label>
-                <label class="space-y-1.5 text-sm font-semibold text-slate-700">Ancho
-                    <input
-                        type="number"
-                        min="60"
-                        max="600"
-                        class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                        :value="selectedSpace.width"
-                        :disabled="isSaving"
-                        @change="patchSpace(selectedSpace, { width: Number($event.target.value) })"
-                    >
-                </label>
-                <label class="space-y-1.5 text-sm font-semibold text-slate-700">Alto
-                    <input
-                        type="number"
-                        min="60"
-                        max="600"
-                        class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                        :value="selectedSpace.height"
-                        :disabled="isSaving"
-                        @change="patchSpace(selectedSpace, { height: Number($event.target.value) })"
-                    >
                 </label>
             </div>
         </div>
 
-        <div v-if="selectedTable" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div v-if="selectedTables.length" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <p class="text-sm font-bold text-slate-900">Mesa {{ selectedTable.table_number }}</p>
-                    <p class="text-xs text-slate-500">Los cambios se guardan al modificar cada campo.</p>
+                    <p class="text-sm font-bold text-slate-900">
+                        {{ selectedTable ? `Mesa ${selectedTable.table_number}` : `${selectedTables.length} mesas seleccionadas` }}
+                    </p>
+                    <p class="text-xs text-slate-500">Mantén Shift y haz clic en otra mesa para agregarla a la selección.</p>
                 </div>
                 <button
+                    v-if="selectedTable"
                     type="button"
                     class="rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                     :disabled="isSaving"
@@ -670,19 +1004,19 @@ function seatLabelConfig(table, seatNumber, guest) {
                 >Eliminar mesa</button>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label class="space-y-1.5 text-sm font-semibold text-slate-700">Forma
+                <label class="space-y-1.5 text-sm font-semibold text-slate-700">Tipo
                     <select
                         class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                        :value="selectedTable.shape"
+                        :value="selectedTableShape"
                         :disabled="isSaving"
-                        @change="patchTable(selectedTable, { shape: $event.target.value })"
+                        @change="changeSelectedTablesShape($event.target.value)"
                     >
+                        <option v-if="!selectedTableShape" value="" disabled>Varias formas</option>
                         <option value="round">Redonda</option>
-                        <option value="square">Cuadrada</option>
                         <option value="rectangle">Rectangular</option>
                     </select>
                 </label>
-                <label class="space-y-1.5 text-sm font-semibold text-slate-700">Aforo
+                <label v-if="selectedTable" class="space-y-1.5 text-sm font-semibold text-slate-700">Aforo
                     <select
                         class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
                         :value="selectedTable.capacity"
@@ -692,43 +1026,8 @@ function seatLabelConfig(table, seatNumber, guest) {
                         <option v-for="seat in 8" :key="seat" :value="seat">{{ seat }} personas</option>
                     </select>
                 </label>
-                <label v-if="selectedTable.shape === 'round'" class="space-y-1.5 text-sm font-semibold text-slate-700">Diámetro
-                    <input
-                        type="number"
-                        min="40"
-                        max="200"
-                        class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                        :value="selectedTable.width"
-                        :disabled="isSaving"
-                        @change="patchTable(selectedTable, { width: Number($event.target.value), height: Number($event.target.value) })"
-                    >
-                </label>
-                <template v-else>
-                    <label class="space-y-1.5 text-sm font-semibold text-slate-700">Ancho
-                        <input
-                            type="number"
-                            min="40"
-                            max="200"
-                            class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                            :value="selectedTable.width"
-                            :disabled="isSaving"
-                            @change="patchTable(selectedTable, { width: Number($event.target.value) })"
-                        >
-                    </label>
-                    <label class="space-y-1.5 text-sm font-semibold text-slate-700">Alto
-                        <input
-                            type="number"
-                            min="40"
-                            max="200"
-                            class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                            :value="selectedTable.height"
-                            :disabled="isSaving"
-                            @change="patchTable(selectedTable, { height: Number($event.target.value) })"
-                        >
-                    </label>
-                </template>
             </div>
-            <div class="border-t border-slate-100 pt-4">
+            <div v-if="selectedTable" class="border-t border-slate-100 pt-4">
                 <p class="text-sm font-semibold text-slate-700">Asientos reservados</p>
                 <p class="mt-1 text-xs text-slate-500">Elige al invitado de cada silla; verde significa reservado.</p>
                 <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

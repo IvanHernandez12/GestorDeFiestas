@@ -15,6 +15,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventPackageController;
+use App\Http\Controllers\GuestCategoryController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PublicGuestController;
@@ -57,14 +58,17 @@ Route::get('/events', [EventController::class, 'index'])->middleware('auth:sanct
 Route::post('/events', [EventController::class, 'store'])
     ->middleware(['auth:sanctum', 'check.plan.limits'])
     ->name('events.store');
-Route::get('/events/{eventId}/guests', [GuestController::class, 'index'])
-    ->whereNumber('eventId')
-    ->middleware('auth:sanctum')
-    ->name('events.guests.index');
-Route::post('/events/{eventId}/guests', [GuestController::class, 'store'])
-    ->whereNumber('eventId')
-    ->middleware('auth:sanctum')
-    ->name('events.guests.store');
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/events/{eventId}/guests', [GuestController::class, 'index'])
+        ->whereNumber('eventId')
+        ->name('events.guests.index');
+    Route::post('/events/{eventId}/guests', [GuestController::class, 'store'])
+        ->whereNumber('eventId')
+        ->name('events.guests.store');
+    Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])
+        ->whereNumber('eventId')
+        ->name('events.categories.store');
+});
 Route::patch('/events/{eventId}/guests/{guestId}/seat', [GuestController::class, 'assignSeat'])
     ->whereNumber(['eventId', 'guestId'])
     ->middleware('auth:sanctum')

@@ -104,7 +104,7 @@ class EventController extends Controller
 
             foreach ($guestCategories as $index => $guestCategory) {
                 $event->guestCategories()->create([
-                    'name' => $guestCategory['name'],
+                    'name' => trim($guestCategory['name']),
                     'guest_count' => $guestCategory['guest_count'],
                     'priority' => $guestCategory['priority'] ?? $index + 1,
                     'public_uuid' => (string) Str::uuid(),
@@ -112,6 +112,14 @@ class EventController extends Controller
             }
 
             $tableDistributionService->distribute($event);
+            $event->eventSpaces()->create([
+                'name' => 'ESCENARIO',
+                'type' => 'main_stage',
+                'position_x' => 450,
+                'position_y' => 51,
+                'width' => 300,
+                'height' => 54,
+            ]);
 
             return $event;
         });

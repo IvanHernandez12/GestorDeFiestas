@@ -70,7 +70,7 @@ function removeGuestCategory(index) {
         guestCategories.value.splice(index, 1);
 
         guestCategories.value.forEach((category, categoryIndex) => {
-            category.name = `Categoría ${categoryIndex + 1}`;
+            category.priority = categoryIndex + 1;
         });
     }
 }
@@ -402,9 +402,10 @@ onMounted(initializeMap);
                     </div>
 
                     <div class="mt-5 space-y-3">
-                        <div v-for="(category, index) in guestCategories" :key="category.name" class="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-3">
+                        <div v-for="(category, index) in guestCategories" :key="index" class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-3 py-3">
                             <span class="size-2.5 shrink-0 rounded-full" :class="index === 0 ? 'bg-blue-500' : 'bg-blue-300'"></span>
-                            <label :for="`guest-category-${index}`" class="min-w-24 flex-1 text-sm font-semibold text-slate-700">{{ category.name }}</label>
+                            <label :for="`guest-category-name-${index}`" class="sr-only">Nombre de la categoría {{ index + 1 }}</label>
+                            <input :id="`guest-category-name-${index}`" v-model.trim="category.name" type="text" maxlength="100" required placeholder="Nombre de categoría" class="min-w-32 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50" :aria-label="`Nombre de la categoría ${index + 1}`">
                             <input :id="`guest-category-${index}`" v-model.number="category.guest_count" type="number" min="0" step="1" :max="Math.min(Number(form.guest_count) || 100000, 100000)" class="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50" :aria-label="`Invitados en ${category.name}`">
                             <span class="hidden text-xs text-slate-500 sm:inline">invitados</span>
                             <button v-if="index > 1" type="button" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" :aria-label="`Eliminar ${category.name}`" @click="removeGuestCategory(index)">×</button>

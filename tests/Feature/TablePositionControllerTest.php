@@ -38,16 +38,22 @@ test('saves new table coordinates for an event owned by the user', function (): 
         ->patchJson("/events/{$event->id}/tables/{$table->id}/position", [
             'position_x' => 125.5,
             'position_y' => 245.25,
+            'width' => 120,
+            'height' => 90,
         ])
         ->assertOk()
         ->assertJsonPath('id', $table->id)
         ->assertJsonPath('position_x', '125.50')
-        ->assertJsonPath('position_y', '245.25');
+        ->assertJsonPath('position_y', '245.25')
+        ->assertJsonPath('width', 120)
+        ->assertJsonPath('height', 120);
 
     $this->assertDatabaseHas('tables', [
         'id' => $table->id,
         'position_x' => 125.5,
         'position_y' => 245.25,
+        'width' => 120,
+        'height' => 120,
     ]);
 });
 
