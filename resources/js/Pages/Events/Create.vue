@@ -14,7 +14,9 @@ let mapsLibraryPromise;
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
+import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
+import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 
 const props = defineProps({
     categoryColors: {
@@ -122,6 +124,19 @@ const areCategoriesValid = computed(() =>
     && !hasInvalidCategoryColor.value
     && !hasDuplicateCategoryColors.value,
 );
+const completionItems = computed(() => [
+    { label: 'Datos básicos', done: Boolean(form.name.trim() && form.category && form.event_date) },
+    { label: 'Invitados y presupuesto', done: Number(form.guest_count) > 0 && Number(form.total_budget) >= 5000 },
+    { label: 'Distribución de invitados', done: areCategoriesValid.value },
+    { label: 'Salón seleccionado', done: Boolean(selectedVenue.value) },
+]);
+const completionPercent = computed(() => Math.round((completionItems.value.filter((item) => item.done).length / completionItems.value.length) * 100));
+const budgetPerGuest = computed(() => {
+    const guests = Number(form.guest_count);
+    const budget = Number(form.total_budget);
+
+    return guests > 0 && budget > 0 ? budget / guests : 0;
+});
 const minimumEventDate = (() => {
     const date = new Date();
     date.setDate(date.getDate() + 15);
@@ -572,21 +587,21 @@ onMounted(initializeMap);
         <div class="mx-auto max-w-6xl space-y-7">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <Link href="/events" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-700">
-                        <svg class="size-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H4m5 5-5-5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    <Link href="/events" class="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-700">
+                        <AppIcon name="arrow-left" :size="16" class="transition-transform duration-200 group-hover:-translate-x-0.5" />
                         Volver a mis eventos
                     </Link>
                     <p class="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Nuevo evento</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Vamos a planear algo increíble.</h1>
                     <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Cuéntanos lo esencial y encuentra un salón que se ajuste a tu celebración.</p>
                 </div>
-                <div class="hidden size-16 place-items-center rounded-3xl bg-blue-50 text-blue-600 sm:grid">
-                    <svg class="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></svg>
+                <div class="hidden size-16 place-items-center rounded-3xl bg-blue-50 text-blue-600 animate-float sm:grid">
+                    <AppIcon name="sparkles" :size="30" :stroke-width="1.6" />
                 </div>
             </div>
 
-            <div v-if="errorMessage" class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800" role="alert">
-                <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5" /><path d="M10 6.5v4m0 3h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            <div v-if="errorMessage" class="animate-pop-in flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800" role="alert">
+                <AppIcon name="alert-triangle" :size="19" class="mt-0.5 shrink-0" />
                 {{ errorMessage }}
             </div>
 
@@ -670,13 +685,17 @@ onMounted(initializeMap);
                                 </div>
                                 <p v-if="errors.total_budget" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.total_budget[0] }}</p>
                                 <p v-else-if="form.total_budget && (Number(form.total_budget) < 5000 || Number(form.total_budget) > 100000000)" class="mt-1.5 text-xs font-medium text-rose-600">El presupuesto debe estar entre $5,000 y $100,000,000 MXN.</p>
+                                <p v-else-if="budgetPerGuest > 0" class="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                                    <AppIcon name="wallet" :size="12" />
+                                    {{ formatCurrency(budgetPerGuest) }} por invitado
+                                </p>
                             </div>
                         </div>
 
                         <div class="rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
                             <div class="flex items-start gap-3">
                                 <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-blue-600 shadow-sm">
-                                    <svg class="size-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5" /><path d="M10 9v4m0-6h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+                                    <AppIcon name="info" :size="16" />
                                 </span>
                                 <p class="text-xs leading-5 text-blue-900">El presupuesto restante después del salón te ayudará a elegir paquetes de proveedores.</p>
                             </div>
@@ -694,7 +713,10 @@ onMounted(initializeMap);
                     </div>
                     <label for="event-rules" class="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reglas e indicaciones</label>
                     <textarea id="event-rules" v-model="form.rules" rows="5" maxlength="5000" placeholder="Ej. No se admiten niños, código de vestimenta formal…" class="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"></textarea>
-                    <p v-if="errors.rules" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.rules[0] }}</p>
+                    <div class="mt-2 flex items-center justify-between gap-3">
+                        <p v-if="errors.rules" class="text-xs font-medium text-rose-600">{{ errors.rules[0] }}</p>
+                        <p class="ml-auto text-xs font-medium" :class="form.rules.length > 4500 ? 'text-amber-600' : 'text-slate-400'">{{ Number(form.rules.length).toLocaleString('es-MX') }} / 5,000</p>
+                    </div>
                 </section>
 
                 <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-7">
@@ -743,7 +765,9 @@ onMounted(initializeMap);
                                         class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                                         :aria-label="`Eliminar ${category.name || `categoría ${index + 1}`}`"
                                         @click="removeGuestCategory(index)"
-                                    >×</button>
+                                    >
+                                        <AppIcon name="x" :size="15" />
+                                    </button>
                                 </div>
                             </div>
 
@@ -764,12 +788,8 @@ onMounted(initializeMap);
                                         :style="{ backgroundColor: colorOption.hex }"
                                         @click="selectCategoryColor(category, colorOption.hex)"
                                     >
-                                        <svg v-if="category.color === colorOption.hex" class="size-3.5 text-white drop-shadow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                            <path d="m3.5 8 3 3 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                        </svg>
-                                        <svg v-else-if="isColorUsedByOtherCategory(category, colorOption.hex)" class="size-3.5 text-white drop-shadow" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                            <path d="M3 13 13 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                                        </svg>
+                                        <AppIcon v-if="category.color === colorOption.hex" name="check" :size="13" :stroke-width="2.5" class="text-white drop-shadow" />
+                                        <AppIcon v-else-if="isColorUsedByOtherCategory(category, colorOption.hex)" name="x" :size="13" :stroke-width="2.5" class="text-white drop-shadow" />
                                     </button>
                                 </div>
                             </div>
@@ -787,7 +807,9 @@ onMounted(initializeMap);
                             class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
                             @click="addGuestCategory"
                         >
-                            <span class="grid size-5 place-items-center rounded-full border text-base leading-none" :class="canAddGuestCategory ? 'border-blue-200' : 'border-slate-200'">+</span>
+                            <span class="grid size-5 place-items-center rounded-full border" :class="canAddGuestCategory ? 'border-blue-200' : 'border-slate-200'">
+                                <AppIcon name="plus" :size="12" :stroke-width="2" />
+                            </span>
                             Agregar categoría
                         </button>
                         <span class="text-xs font-semibold" :class="categoriesFitGuestCount ? 'text-emerald-700' : 'text-rose-600'">
@@ -814,7 +836,7 @@ onMounted(initializeMap);
                 </section>
                 </div>
 
-                <section class="space-y-5">
+                <section class="space-y-5 lg:sticky lg:top-24 lg:self-start">
                     <div class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-6">
                         <div class="flex items-center gap-3">
                             <span class="grid size-10 place-items-center rounded-xl bg-violet-50 text-sm font-bold text-violet-700">02</span>
@@ -823,7 +845,7 @@ onMounted(initializeMap);
 
                         <label for="venue-search" class="sr-only">Buscar salones por nombre</label>
                         <div class="relative mt-5">
-                            <svg class="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.75" stroke="currentColor" stroke-width="1.5" /><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+                            <AppIcon name="search" :size="16" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input id="venue-search" v-model="venueSearch" type="search" placeholder="Buscar por nombre de salón" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
                         </div>
 
@@ -848,7 +870,7 @@ onMounted(initializeMap);
                                         <p class="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{{ venue.address }}</p>
                                     </div>
                                     <span class="grid size-5 shrink-0 place-items-center rounded-full border" :class="form.venue_id === venue.id ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white'">
-                                        <svg v-if="form.venue_id === venue.id" class="size-3" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                        <AppIcon v-if="form.venue_id === venue.id" name="check" :size="12" :stroke-width="2.5" />
                                     </span>
                                 </div>
                                 <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500">
@@ -871,20 +893,39 @@ onMounted(initializeMap);
                         <div class="flex items-center justify-between gap-4">
                             <div><p class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Resumen</p><p class="mt-1 font-bold text-slate-950">Tu evento</p></div>
                             <span class="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-                                <svg class="size-5" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                <AppIcon name="check" :size="19" :stroke-width="2" />
                             </span>
+                        </div>
+                        <div class="mt-5 rounded-2xl bg-slate-50 p-4">
+                            <div class="flex items-center justify-between gap-3 text-xs font-bold text-slate-600">
+                                <span>Progreso de captura</span>
+                                <span :class="completionPercent === 100 ? 'text-emerald-600' : 'text-blue-600'">{{ completionPercent }}%</span>
+                            </div>
+                            <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+                                <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-[width] duration-500" :style="{ width: `${completionPercent}%` }"></div>
+                            </div>
+                            <ul class="mt-3 grid gap-1.5">
+                                <li v-for="item in completionItems" :key="item.label" class="flex items-center gap-2 text-xs" :class="item.done ? 'text-emerald-700' : 'text-slate-500'">
+                                    <span class="grid size-4 place-items-center rounded-full" :class="item.done ? 'bg-emerald-100 text-emerald-600' : 'bg-white text-slate-300 ring-1 ring-slate-200'">
+                                        <AppIcon :name="item.done ? 'check' : 'x'" :size="10" :stroke-width="2.5" />
+                                    </span>
+                                    {{ item.label }}
+                                </li>
+                            </ul>
                         </div>
                         <div class="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Invitados</span><span class="font-semibold text-slate-800">{{ form.guest_count ? new Intl.NumberFormat('es-MX').format(Number(form.guest_count)) : '—' }}</span></div>
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Presupuesto</span><span class="font-semibold text-slate-800">{{ form.total_budget ? formatCurrency(form.total_budget) : '—' }}</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Por invitado</span><span class="font-semibold text-slate-800" :class="budgetPerGuest > 0 ? 'text-blue-700' : ''">{{ budgetPerGuest > 0 ? formatCurrency(budgetPerGuest) : '—' }}</span></div>
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Salón</span><span class="max-w-40 truncate text-right font-semibold text-slate-800">{{ selectedVenue?.name ?? 'Por seleccionar' }}</span></div>
                         </div>
                     </div>
 
                     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                        <Link href="/events" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50">Cancelar</Link>
-                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !selectedVenue || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
-                            <svg v-if="isSubmitting" class="size-4 animate-spin" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-opacity=".3" stroke-width="2" /><path d="M17 10a7 7 0 0 0-7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                        <Link href="/events" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-[.98]">Cancelar</Link>
+                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !selectedVenue || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
+                            <LoadingSpinner v-if="isSubmitting" :size="16" label="Creando evento" />
+                            <AppIcon v-else name="sparkles" :size="17" />
                             {{ isSubmitting ? 'Creando evento…' : 'Crear evento' }}
                         </button>
                     </div>

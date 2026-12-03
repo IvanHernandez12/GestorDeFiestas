@@ -6,8 +6,10 @@
  * @descripción Página pública de bienvenida (landing page) para Gestor de Fiestas by BigBitByte.
  */
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
+import AppIcon from '../Components/AppIcon.vue';
+import AnimatedNumber from '../Components/AnimatedNumber.vue';
 
 const page = usePage();
 const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
@@ -16,12 +18,49 @@ const planActionHref = computed(() => (isAuthenticated.value ? '/plans' : '/regi
 const createEventHref = computed(() => (isAuthenticated.value ? '/events/create' : '/register'));
 
 const isDemoModalOpen = ref(false);
+const isMobileMenuOpen = ref(false);
+const showMobileCta = ref(false);
+const activeSection = ref('producto');
+const openFaq = ref(0);
+let sectionObserver = null;
 const demoSubmitted = ref(false);
+const demoNameInput = ref(null);
+let previousBodyOverflow = '';
 const demoForm = reactive({
     name: '',
     email: '',
     eventType: 'Boda o Banquete Social',
 });
+const faqs = [
+    {
+        question: '¿Puedo empezar sin pagar nada?',
+        answer: 'Sí. El plan gratuito te permite organizar eventos de hasta 30 invitados con croquis 2D, pases QR y seguimiento de asistencias. Puedes actualizar cuando lo necesites.',
+    },
+    {
+        question: '¿Cómo funcionan los pases QR?',
+        answer: 'Cada invitado recibe un código único. En la puerta se escanea desde cualquier smartphone y el sistema valida el acceso, la mesa asignada y el estado de la invitación al instante.',
+    },
+    {
+        question: '¿Mis invitados necesitan instalar una app?',
+        answer: 'No. Abren su invitación desde el navegador, confirman asistencia y presentan el QR desde el celular. El equipo de recepción puede usar la cámara de su dispositivo.',
+    },
+    {
+        question: '¿Puedo cambiar de plan más adelante?',
+        answer: 'Sí. Puedes suscribirte al plan que mejor se adapte a tu evento y cambiar en cualquier momento sin perder la información ya capturada.',
+    },
+    {
+        question: '¿Qué pasa con mis datos y los de mis invitados?',
+        answer: 'La información se usa únicamente para la organización del evento. Los accesos están protegidos por autenticación y cada organizador administra únicamente sus propios eventos.',
+    },
+];
+
+function toggleFaq(index) {
+    openFaq.value = openFaq.value === index ? null : index;
+}
+
+function navClass(section) {
+    return activeSection.value === section ? 'text-brand-600' : 'text-ink-body hover:text-brand-600';
+}
 
 function openDemoModal() {
     demoSubmitted.value = false;
@@ -36,18 +75,63 @@ function submitDemoRequest() {
     demoSubmitted.value = true;
 }
 
+watch(isDemoModalOpen, async (isOpen) => {
+    if (isOpen) {
+        previousBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        await nextTick();
+        demoNameInput.value?.focus();
+
+        return;
+    }
+
+    document.body.style.overflow = previousBodyOverflow;
+});
+
+function handleLandingScroll() {
+    const bottomOffset = document.documentElement.scrollHeight - window.innerHeight - 520;
+    showMobileCta.value = window.scrollY > 680 && window.scrollY < bottomOffset;
+}
+
 function handleEscape(event) {
-    if (event.key === 'Escape' && isDemoModalOpen.value) {
+    if (event.key === 'Escape') {
         closeDemoModal();
+        isMobileMenuOpen.value = false;
     }
 }
 
 onMounted(() => {
     window.addEventListener('keydown', handleEscape);
+    window.addEventListener('scroll', handleLandingScroll, { passive: true });
+    window.addEventListener('resize', handleLandingScroll, { passive: true });
+    handleLandingScroll();
+
+    sectionObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+                activeSection.value = entry.target.id;
+            }
+        });
+    }, {
+        threshold: 0.25,
+        rootMargin: '-20% 0px -55% 0px',
+    });
+
+    ['producto', 'empresas', 'modulos', 'precios', 'casos'].forEach((sectionId) => {
+        const section = document.getElementById(sectionId);
+
+        if (section) {
+            sectionObserver.observe(section);
+        }
+    });
 });
 
 onBeforeUnmount(() => {
+    document.body.style.overflow = previousBodyOverflow;
     window.removeEventListener('keydown', handleEscape);
+    window.removeEventListener('scroll', handleLandingScroll);
+    window.removeEventListener('resize', handleLandingScroll);
+    sectionObserver?.disconnect();
 });
 </script>
 
@@ -55,6 +139,9 @@ onBeforeUnmount(() => {
     <Head title="Gestor de Fiestas by BigBitByte | Plataforma SaaS para Gestión de Eventos" />
 
     <div class="font-landing flex min-h-screen flex-col bg-surface-canvas text-ink-body antialiased selection:bg-brand-500 selection:text-white">
+        <a href="#landing-main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-ink-heading focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white">
+            Saltar al contenido
+        </a>
         <!-- HEADER & NAVIGATION -->
         <header class="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/85 backdrop-blur-md transition-all">
             <div class="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
@@ -69,14 +156,14 @@ onBeforeUnmount(() => {
                 </Link>
 
                 <nav class="hidden items-center gap-8 text-sm font-semibold text-ink-body md:flex">
-                    <a href="#producto" class="whitespace-nowrap transition-colors hover:text-brand-600">Producto</a>
-                    <a href="#modulos" class="whitespace-nowrap transition-colors hover:text-brand-600">Módulos</a>
-                    <a href="#precios" class="whitespace-nowrap transition-colors hover:text-brand-600">Planes y Precios</a>
-                    <a href="#casos" class="whitespace-nowrap transition-colors hover:text-brand-600">Casos de Uso</a>
-                    <a href="#empresas" class="whitespace-nowrap transition-colors hover:text-brand-600">Empresas</a>
+                    <a href="#producto" class="whitespace-nowrap transition-colors hover:text-brand-600" :class="navClass('producto')">{{ 'Producto' }}</a>
+                    <a href="#modulos" class="whitespace-nowrap transition-colors hover:text-brand-600" :class="navClass('modulos')">{{ 'Módulos' }}</a>
+                    <a href="#precios" class="whitespace-nowrap transition-colors hover:text-brand-600" :class="navClass('precios')">{{ 'Planes y Precios' }}</a>
+                    <a href="#casos" class="whitespace-nowrap transition-colors hover:text-brand-600" :class="navClass('casos')">{{ 'Casos de Uso' }}</a>
+                    <a href="#empresas" class="whitespace-nowrap transition-colors hover:text-brand-600" :class="navClass('empresas')">{{ 'Empresas' }}</a>
                 </nav>
 
-                <div class="flex items-center gap-3 sm:gap-4">
+                <div class="flex items-center gap-2 sm:gap-3">
                     <template v-if="isAuthenticated">
                         <Link
                             href="/events"
@@ -86,7 +173,7 @@ onBeforeUnmount(() => {
                         </Link>
                         <Link
                             href="/events/create"
-                            class="inline-flex items-center justify-center rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white shadow-pill transition-all duration-200 hover:bg-brand-700 hover:shadow-lg active:scale-95"
+                            class="hidden items-center justify-center rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white shadow-pill transition-all duration-200 hover:bg-brand-700 hover:shadow-lg active:scale-95 sm:inline-flex"
                         >
                             Crear Evento
                         </Link>
@@ -100,16 +187,48 @@ onBeforeUnmount(() => {
                         </Link>
                         <Link
                             href="/register"
-                            class="inline-flex items-center justify-center rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white shadow-pill transition-all duration-200 hover:bg-brand-700 hover:shadow-lg active:scale-95"
+                            class="hidden items-center justify-center rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white shadow-pill transition-all duration-200 hover:bg-brand-700 hover:shadow-lg active:scale-95 sm:inline-flex"
                         >
                             Comenzar Ahora
                         </Link>
                     </template>
+                    <button
+                        type="button"
+                        class="grid size-10 place-items-center rounded-xl text-ink-heading transition hover:bg-slate-100 focus:outline-none focus:ring-4 focus:ring-brand-100 md:hidden"
+                        :aria-expanded="isMobileMenuOpen"
+                        aria-controls="landing-mobile-navigation"
+                        :aria-label="isMobileMenuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'"
+                        @click="isMobileMenuOpen = !isMobileMenuOpen"
+                    >
+                        <AppIcon :name="isMobileMenuOpen ? 'x' : 'menu'" :size="22" />
+                    </button>
                 </div>
             </div>
+
+            <Transition name="menu">
+                <nav v-if="isMobileMenuOpen" id="landing-mobile-navigation" class="border-t border-slate-200/80 bg-white px-4 py-4 shadow-xl shadow-slate-900/5 md:hidden" aria-label="Navegación pública móvil">
+                    <div class="grid gap-1">
+                        <a href="#producto" class="rounded-xl px-3 py-3 text-sm font-semibold transition hover:bg-slate-50 hover:text-brand-600" :class="navClass('producto')" @click="isMobileMenuOpen = false">{{ 'Producto' }}</a>
+                        <a href="#modulos" class="rounded-xl px-3 py-3 text-sm font-semibold transition hover:bg-slate-50 hover:text-brand-600" :class="navClass('modulos')" @click="isMobileMenuOpen = false">{{ 'Módulos' }}</a>
+                        <a href="#precios" class="rounded-xl px-3 py-3 text-sm font-semibold transition hover:bg-slate-50 hover:text-brand-600" :class="navClass('precios')" @click="isMobileMenuOpen = false">{{ 'Planes y Precios' }}</a>
+                        <a href="#casos" class="rounded-xl px-3 py-3 text-sm font-semibold transition hover:bg-slate-50 hover:text-brand-600" :class="navClass('casos')" @click="isMobileMenuOpen = false">{{ 'Casos de Uso' }}</a>
+                        <a href="#empresas" class="rounded-xl px-3 py-3 text-sm font-semibold transition hover:bg-slate-50 hover:text-brand-600" :class="navClass('empresas')" @click="isMobileMenuOpen = false">{{ 'Empresas' }}</a>
+                    </div>
+                    <div class="mt-3 grid gap-2 border-t border-slate-100 pt-3">
+                        <template v-if="isAuthenticated">
+                            <Link href="/events" class="flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-ink-heading" @click="isMobileMenuOpen = false">Mis Eventos</Link>
+                            <Link href="/events/create" class="flex items-center justify-center rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-pill" @click="isMobileMenuOpen = false">Crear Evento</Link>
+                        </template>
+                        <template v-else>
+                            <Link href="/login" class="flex items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-ink-heading" @click="isMobileMenuOpen = false">Iniciar Sesión</Link>
+                            <Link href="/register" class="flex items-center justify-center rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-pill" @click="isMobileMenuOpen = false">Comenzar Ahora</Link>
+                        </template>
+                    </div>
+                </nav>
+            </Transition>
         </header>
 
-        <main class="grow">
+        <main id="landing-main" class="grow" tabindex="-1">
             <!-- HERO SECTION -->
             <section id="producto" class="loom-gradient-bg relative overflow-hidden pt-12 pb-20 sm:pt-16 sm:pb-28">
                 <div class="mx-auto flex max-w-5xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
@@ -124,18 +243,25 @@ onBeforeUnmount(() => {
                     <div class="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:mt-10 sm:w-auto sm:flex-row sm:gap-4">
                         <Link
                             :href="registerOrDashboardHref"
-                            class="inline-flex w-full items-center justify-center rounded-full bg-brand-600 px-8 py-4 text-base font-bold text-white shadow-pill transition-all hover:bg-brand-700 hover:shadow-xl active:scale-95 sm:w-auto"
+                            class="btn-sheen inline-flex w-full items-center justify-center rounded-full bg-brand-600 px-8 py-4 text-base font-bold text-white shadow-pill transition-all hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-xl active:translate-y-0 active:scale-95 sm:w-auto"
                         >
                             {{ isAuthenticated ? 'Ir a mis eventos' : 'Comenzar Gratis sin tarjeta' }}
                         </Link>
                     </div>
 
-                    <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-ink-muted sm:text-sm">
-                        <span>Sin compromisos forzosos</span>
-                        <span>•</span>
-                        <span>Despliegue en 5 minutos</span>
-                        <span>•</span>
-                        <span>Para planificadores y salones</span>
+                    <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-ink-muted sm:text-sm">
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-700 animate-pop-in">
+                            <AppIcon name="check" :size="13" />
+                            Sin compromisos forzosos
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 font-semibold text-blue-700 animate-pop-in" style="animation-delay: 80ms">
+                            <AppIcon name="clock" :size="13" />
+                            Despliegue en 5 minutos
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-violet-100 bg-violet-50 px-3 py-1.5 font-semibold text-violet-700 animate-pop-in" style="animation-delay: 160ms">
+                            <AppIcon name="users" :size="13" />
+                            Para planificadores y salones
+                        </span>
                     </div>
 
                     <!-- HERO PRODUCT SHOWCASE MOCKUP -->
@@ -200,6 +326,8 @@ onBeforeUnmount(() => {
                                         <img
                                             :src="'/images/landing/qr-pass.jpg'"
                                             alt="Pase QR Digital"
+                                            loading="lazy"
+                                            decoding="async"
                                             class="h-full w-full object-cover object-center"
                                         >
                                     </div>
@@ -219,25 +347,25 @@ onBeforeUnmount(() => {
 
             <!-- SOCIAL PROOF / STATS STRIP -->
             <section id="empresas" class="border-y border-slate-200/80 bg-white py-8 sm:py-10">
-                <div class="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
+                <div v-reveal class="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
                     <p class="mb-6 text-xs font-bold tracking-widest text-ink-muted uppercase sm:text-sm">
                         Más de 939 invitados gestionados en los mejores salones, banquetes y bodas
                     </p>
                     <div class="mx-auto grid max-w-4xl grid-cols-2 items-center justify-center gap-6 sm:gap-8 md:grid-cols-4">
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl">+939</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl"><AnimatedNumber :value="939" prefix="+" /></span>
                             <span class="mt-1 text-xs font-medium text-ink-muted">Invitados acreditados</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-brand-600 sm:text-3xl">90%</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-brand-600 sm:text-3xl"><AnimatedNumber :value="90" suffix="%" /></span>
                             <span class="mt-1 text-xs font-medium text-ink-muted">Check-in sin filas</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-emerald-600 sm:text-3xl">2 seg</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-emerald-600 sm:text-3xl"><AnimatedNumber :value="2" suffix=" seg" /></span>
                             <span class="mt-1 text-xs font-medium text-ink-muted">Respuesta de escaneo QR</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-indigo-600 sm:text-3xl">0</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-indigo-600 sm:text-3xl"><AnimatedNumber :value="0" /></span>
                             <span class="mt-1 text-xs font-medium text-ink-muted">Colisiones en mesas</span>
                         </div>
                     </div>
@@ -247,7 +375,7 @@ onBeforeUnmount(() => {
             <!-- MODULOS / BENTO GRID -->
             <section id="modulos" class="bg-slate-50 py-20 sm:py-28">
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div class="mx-auto mb-16 max-w-3xl text-center">
+                    <div v-reveal class="mx-auto mb-16 max-w-3xl text-center">
                         <span class="rounded-full border border-brand-100 bg-brand-50 px-3.5 py-1 text-xs font-bold tracking-wider text-brand-600 uppercase sm:text-sm">
                             Ecosistema Modular Integrado
                         </span>
@@ -259,7 +387,7 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">
+                    <div v-reveal="{ delay: 80 }" class="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">
                         <!-- MODULO 1 -->
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
@@ -340,6 +468,8 @@ onBeforeUnmount(() => {
                                 <img
                                     :src="'/images/landing/qr-pass.jpg'"
                                     alt="Acreditación con smartphone en recepción"
+                                    loading="lazy"
+                                    decoding="async"
                                     class="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                                 >
                             </div>
@@ -401,10 +531,57 @@ onBeforeUnmount(() => {
                 </div>
             </section>
 
+            <!-- HOW IT WORKS -->
+            <section class="relative overflow-hidden border-t border-slate-200/80 bg-white py-20 sm:py-28">
+                <div class="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-100/40 blur-3xl"></div>
+                <div class="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                    <div v-reveal class="mx-auto max-w-3xl text-center">
+                        <span class="rounded-full border border-emerald-100 bg-emerald-50 px-3.5 py-1 text-xs font-bold tracking-wider text-emerald-700 uppercase sm:text-sm">Así de simple</span>
+                        <h2 class="mt-4 text-3xl font-extrabold tracking-tight text-ink-heading sm:text-5xl">De la idea a la recepción en tres pasos</h2>
+                        <p class="mt-4 text-base text-ink-muted sm:text-lg">Configura tu evento, comparte accesos y controla cada detalle desde un mismo panel.</p>
+                    </div>
+
+                    <div v-reveal="{ delay: 80 }" class="relative mt-14 grid gap-8 md:grid-cols-3">
+                        <div class="pointer-events-none absolute left-[16%] right-[16%] top-9 hidden h-px bg-gradient-to-r from-brand-200 via-indigo-200 to-emerald-200 md:block"></div>
+                        <article class="relative rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-brand-200 hover:shadow-xl">
+                            <span class="grid size-16 place-items-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/20">
+                                <AppIcon name="calendar" :size="27" :stroke-width="1.8" />
+                            </span>
+                            <span class="absolute right-6 top-6 text-4xl font-black text-slate-100">01</span>
+                            <h3 class="mt-6 text-xl font-extrabold text-ink-heading">Crea el evento</h3>
+                            <p class="mt-2 text-sm leading-6 text-ink-muted">Define fecha, categoría, invitados y presupuesto. El sistema te guía con un resumen de avance en tiempo real.</p>
+                        </article>
+                        <article class="relative rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl">
+                            <span class="grid size-16 place-items-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
+                                <AppIcon name="layout-grid" :size="27" :stroke-width="1.8" />
+                            </span>
+                            <span class="absolute right-6 top-6 text-4xl font-black text-slate-100">02</span>
+                            <h3 class="mt-6 text-xl font-extrabold text-ink-heading">Diseña y comparte</h3>
+                            <p class="mt-2 text-sm leading-6 text-ink-muted">Arrastra mesas y espacios en el croquis 2D. Genera pases QR personalizados para cada invitado en segundos.</p>
+                        </article>
+                        <article class="relative rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl">
+                            <span class="grid size-16 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
+                                <AppIcon name="chart" :size="27" :stroke-width="1.8" />
+                            </span>
+                            <span class="absolute right-6 top-6 text-4xl font-black text-slate-100">03</span>
+                            <h3 class="mt-6 text-xl font-extrabold text-ink-heading">Recibe y monitorea</h3>
+                            <p class="mt-2 text-sm leading-6 text-ink-muted">Valida accesos desde el celular, sigue confirmaciones y revisa la ocupación del salón en vivo.</p>
+                        </article>
+                    </div>
+
+                    <div v-reveal="{ delay: 120 }" class="mt-10 text-center">
+                        <Link :href="registerOrDashboardHref" class="btn-sheen inline-flex items-center gap-2 rounded-full bg-slate-950 px-7 py-3.5 text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-slate-800 active:translate-y-0">
+                            {{ isAuthenticated ? 'Ir a mi panel' : 'Empezar ahora' }}
+                            <AppIcon name="arrow-right" :size="16" />
+                        </Link>
+                    </div>
+                </div>
+            </section>
+
             <!-- PLANES Y PRECIOS -->
             <section id="precios" class="border-t border-slate-200/80 bg-white py-20 sm:py-28">
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div class="mx-auto mb-14 max-w-2xl text-center">
+                    <div v-reveal class="mx-auto mb-14 max-w-2xl text-center">
                         <span class="rounded-full border border-brand-100 bg-brand-50 px-3.5 py-1 text-xs font-bold tracking-wider text-brand-600 uppercase sm:text-sm">
                             Inversión Transparente
                         </span>
@@ -416,7 +593,7 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
 
-                    <div class="mx-auto grid max-w-7xl grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-4">
+                    <div v-reveal="{ delay: 80 }" class="mx-auto grid max-w-7xl grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-4">
                         <!-- PLAN 0: GRATUITO -->
                         <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-surface-card p-6 shadow-sm transition-all hover:shadow-loom sm:p-7">
                             <div>
@@ -549,7 +726,7 @@ onBeforeUnmount(() => {
                             <div class="mt-8 pt-4">
                                 <Link
                                     :href="planActionHref"
-                                    class="inline-flex w-full items-center justify-center rounded-full bg-brand-600 px-5 py-3.5 text-center text-sm font-bold text-white shadow-pill transition-all hover:bg-brand-700 hover:shadow-lg"
+                                    class="btn-sheen inline-flex w-full items-center justify-center rounded-full bg-brand-600 px-5 py-3.5 text-center text-sm font-bold text-white shadow-pill transition-all hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-lg active:translate-y-0"
                                 >
                                     Comenzar con Plan Intermedio
                                 </Link>
@@ -607,10 +784,44 @@ onBeforeUnmount(() => {
                 </div>
             </section>
 
+            <section id="faq" class="border-t border-slate-200/80 bg-white py-20 sm:py-24">
+                <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+                    <div v-reveal class="mx-auto max-w-2xl text-center">
+                        <span class="rounded-full border border-brand-100 bg-brand-50 px-3.5 py-1 text-xs font-bold tracking-wider text-brand-600 uppercase sm:text-sm">
+                            Resolvemos tus dudas
+                        </span>
+                        <h2 class="mt-4 text-3xl font-extrabold tracking-tight text-ink-heading sm:text-5xl">Preguntas frecuentes</h2>
+                        <p class="mt-4 text-base text-ink-muted sm:text-lg">Lo esencial antes de comenzar a organizar tu próximo evento.</p>
+                    </div>
+
+                    <div v-reveal="{ delay: 80 }" class="mt-10 divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+                        <div v-for="(faq, index) in faqs" :key="faq.question">
+                            <button
+                                type="button"
+                                class="flex w-full items-center justify-between gap-4 px-5 py-5 text-left transition hover:bg-slate-50 sm:px-7"
+                                :aria-expanded="openFaq === index"
+                                :aria-controls="`faq-panel-${index}`"
+                                @click="toggleFaq(index)"
+                            >
+                                <span class="text-sm font-bold text-ink-heading sm:text-base">{{ faq.question }}</span>
+                                <span class="grid size-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition-transform duration-200" :class="{ 'rotate-180 bg-brand-50 text-brand-600': openFaq === index }">
+                                    <AppIcon name="chevron-down" :size="16" />
+                                </span>
+                            </button>
+                            <div :id="`faq-panel-${index}`" class="grid transition-all duration-300 ease-out" :class="openFaq === index ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'">
+                                <div class="overflow-hidden">
+                                    <p class="px-5 pb-5 text-sm leading-6 text-ink-body sm:px-7">{{ faq.answer }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- BANNER FINAL CTA -->
             <section id="casos" class="bg-surface-canvas py-16 sm:py-24">
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 p-10 text-white shadow-2xl sm:p-16 lg:p-20">
+                    <div v-reveal class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 p-10 text-white shadow-2xl sm:p-16 lg:p-20">
                         <div class="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-brand-500/20 blur-3xl"></div>
                         <div class="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl"></div>
 
@@ -700,6 +911,7 @@ onBeforeUnmount(() => {
                                 <label for="demo-name" class="text-xs font-bold text-ink-heading">Nombre Completo</label>
                                 <input
                                     id="demo-name"
+                                    ref="demoNameInput"
                                     v-model="demoForm.name"
                                     type="text"
                                     required
@@ -741,6 +953,17 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </main>
+
+        <Transition name="pop">
+            <div v-if="showMobileCta && !isDemoModalOpen" class="fixed inset-x-3 bottom-3 z-40 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-2xl shadow-slate-950/20 backdrop-blur sm:hidden" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom))">
+                <Link :href="registerOrDashboardHref" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white active:scale-[.98]">
+                    {{ isAuthenticated ? 'Mis eventos' : 'Comenzar gratis' }}
+                </Link>
+                <button type="button" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 active:scale-[.98]" @click="openDemoModal">
+                    Ver demo
+                </button>
+            </div>
+        </Transition>
 
         <!-- FOOTER -->
         <footer class="border-t border-slate-200/80 bg-white pt-16 pb-12">
