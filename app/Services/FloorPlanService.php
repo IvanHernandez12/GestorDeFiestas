@@ -65,7 +65,7 @@ class FloorPlanService
     }
 
     /**
-     * @throws ValidationException cuando el elemento chocaría con otro ya colocado.
+     * @throws ValidationException cuando el elemento saldría del plano o chocaría con otro ya colocado.
      */
     public function assertFree(Event $event, Table|EventSpace $item): void
     {
@@ -73,7 +73,15 @@ class FloorPlanService
             return;
         }
 
-        $blocker = $this->blocker($this->box($item), $this->placedBoxes($event, $item));
+        $box = $this->box($item);
+
+        if (! $this->isInside($box)) {
+            throw ValidationException::withMessages([
+                'position' => "No cabe: {$box['label']} saldría del plano. Si ya estaba fuera, usa «Acomodar automáticamente».",
+            ]);
+        }
+
+        $blocker = $this->blocker($box, $this->placedBoxes($event, $item));
 
         if ($blocker !== null) {
             throw ValidationException::withMessages([
@@ -89,7 +97,7 @@ class FloorPlanService
     {
         $others = $this->placedBoxes($event, $item);
 
-        if ($this->isPlaced($item) && $this->blocker($this->box($item), $others) === null) {
+        if ($this->isPlaced($item) && $this->fits($this->box($item), $others)) {
             return;
         }
 
@@ -470,11 +478,18 @@ class FloorPlanService
      */
     private function fits(array $box, array $others): bool
     {
+        return $this->isInside($box) && $this->blocker($box, $others) === null;
+    }
+
+    /**
+     * @param  array{x: float, y: float, halfWidth: float, halfHeight: float, label: string}  $box
+     */
+    private function isInside(array $box): bool
+    {
         return $box['x'] - $box['halfWidth'] >= 0
             && $box['x'] + $box['halfWidth'] <= self::CANVAS_WIDTH
             && $box['y'] - $box['halfHeight'] >= 0
-            && $box['y'] + $box['halfHeight'] <= self::MAX_HEIGHT
-            && $this->blocker($box, $others) === null;
+            && $box['y'] + $box['halfHeight'] <= self::MAX_HEIGHT;
     }
 
     /**

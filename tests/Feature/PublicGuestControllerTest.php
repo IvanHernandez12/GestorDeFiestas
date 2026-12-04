@@ -131,7 +131,8 @@ class PublicGuestControllerTest extends TestCase
             ->assertJsonPath('event.name', 'Boda de prueba')
             ->assertJsonPath('spaces.0.type', 'bar')
             ->assertJsonPath('spaces.0.position_x', 100)
-            ->assertJsonPath('guest_categories.0.name', 'Familia');
+            ->assertJsonPath('guest_categories.0.name', 'Familia')
+            ->assertJsonMissingPath('guest_categories.0.public_uuid');
     }
 
     public function test_public_token_returns_null_reservation_when_guest_has_no_assigned_seat(): void

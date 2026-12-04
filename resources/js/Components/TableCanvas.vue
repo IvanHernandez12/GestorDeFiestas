@@ -91,6 +91,10 @@ let nudgeBefore = null;
 let nudgeTimer = null;
 let queue = Promise.resolve();
 
+function insideWidth(x, halfWidth) {
+    return Math.max(halfWidth, Math.min(CANVAS_WIDTH - halfWidth, x));
+}
+
 function normalizeTable(table, index) {
     const width = Number(table.width) || 76;
     const height = Number(table.height) || 76;
@@ -102,7 +106,7 @@ function normalizeTable(table, index) {
         width,
         height,
         capacity: Number(table.capacity) || 8,
-        x: hasPosition ? Number(table.position_x) : 100 + (index % 6) * 135,
+        x: hasPosition ? Number(table.position_x) : insideWidth(100 + (index % 6) * 135, width / 2 + 29),
         y: hasPosition ? Number(table.position_y) : 160 + Math.floor(index / 6) * 115,
     };
 }
@@ -132,7 +136,7 @@ function normalizeSpace(space, index) {
         type: preset.value,
         width,
         height,
-        x: hasPosition ? Number(space.position_x) : 60 + (index % 3) * 280,
+        x: hasPosition ? Number(space.position_x) : insideWidth(160 + (index % 3) * 280, width / 2),
         y: hasPosition ? Number(space.position_y) : 170 + Math.floor(index / 3) * 170,
     };
 }
@@ -158,7 +162,8 @@ const canvasHeight = computed(() => {
 
     return Math.min(MAX_HEIGHT, Math.max(760, bottom + 150));
 });
-const stackedCount = computed(() => boxes.value.filter((box) => findBlocker(box, boxes.value)).length);
+const isOutside = (box) => box.x - box.halfWidth < 0 || box.x + box.halfWidth > CANVAS_WIDTH || box.y - box.halfHeight < 0 || box.y + box.halfHeight > MAX_HEIGHT;
+const misplacedCount = computed(() => boxes.value.filter((box) => isOutside(box) || findBlocker(box, boxes.value)).length);
 const tableNumbers = computed(() => Object.fromEntries(tableNodes.value.map((table) => [table.id, table.table_number])));
 const matchedGuestIds = computed(() => {
     const query = guestSearch.value.trim().toLowerCase();
@@ -426,7 +431,7 @@ function endResize(item, isTable, event) {
 
     const box = boxOf(item, isTable);
 
-    if (findBlocker(box, boxes.value) || box.x - box.halfWidth < 0 || box.x + box.halfWidth > CANVAS_WIDTH || box.y - box.halfHeight < 0) {
+    if (findBlocker(box, boxes.value) || isOutside(box)) {
         restoreGeometry(before);
         attachTransformer();
         notify.error('No hay espacio para ese tamaño', 'El elemento se encimaría o saldría del plano.');
@@ -513,8 +518,7 @@ function alignSelection(mode) {
         item.y = round(targets[index].y);
     });
 
-    const crowded = selectedBoxes().some((box) => findBlocker(box, boxes.value)
-        || box.x - box.halfWidth < 0 || box.x + box.halfWidth > CANVAS_WIDTH || box.y - box.halfHeight < 0);
+    const crowded = selectedBoxes().some((box) => findBlocker(box, boxes.value) || isOutside(box));
 
     if (crowded) {
         restoreGeometry(before);
@@ -1173,8 +1177,8 @@ function seatLabelConfig(table, seatNumber, guest) {
             </div>
         </div>
 
-        <div v-if="!readOnly && stackedCount" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
-            <span class="inline-flex items-center gap-2 font-semibold"><AppIcon name="alert-triangle" :size="16" />{{ stackedCount }} elementos están encimados.</span>
+        <div v-if="!readOnly && misplacedCount" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+            <span class="inline-flex items-center gap-2 font-semibold"><AppIcon name="alert-triangle" :size="16" />{{ misplacedCount }} elementos están encimados o fuera del plano.</span>
             <button type="button" class="min-h-10 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60" :disabled="isSaving" @click="arrangeLayout">Acomodar automáticamente</button>
         </div>
 

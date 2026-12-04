@@ -65,7 +65,7 @@ test('creates a preset space with custom dimensions and position', function (): 
             'type' => 'dance_floor',
             'width' => 300,
             'height' => 200,
-            'position_x' => 120,
+            'position_x' => 200,
             'position_y' => 240,
         ])
         ->assertCreated()
@@ -76,7 +76,7 @@ test('creates a preset space with custom dimensions and position', function (): 
     $this->assertDatabaseHas('event_spaces', [
         'event_id' => $event->id,
         'type' => 'dance_floor',
-        'position_x' => 120,
+        'position_x' => 200,
         'position_y' => 240,
     ]);
 });
@@ -114,6 +114,7 @@ test('updates and deletes an owned space', function (): void {
             'type' => 'gift_table',
             'width' => 200,
             'height' => 120,
+            'position_x' => 400,
             'position_y' => 320,
         ])
         ->assertOk()

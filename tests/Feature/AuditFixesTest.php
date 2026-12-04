@@ -113,6 +113,32 @@ test('a table center cannot be placed beyond the floor plan width', function ():
         ->assertJsonValidationErrors('position_x');
 });
 
+test('a table cannot be left partly outside the floor plan', function (int $x, int $y): void {
+    $user = User::factory()->create();
+    $event = auditEvent($user, 8);
+    $table = $event->tables()->firstOrFail();
+
+    $this->actingAs($user)
+        ->patchJson("/events/{$event->id}/tables/{$table->id}/position", ['position_x' => $x, 'position_y' => $y])
+        ->assertJsonValidationErrors('position');
+})->with([
+    'left' => [20, 600],
+    'top' => [450, 20],
+    'right' => [880, 600],
+    'bottom' => [450, 2990],
+]);
+
+test('a new space requested partly outside is placed inside', function (): void {
+    $user = User::factory()->create();
+    $event = auditEvent($user, 8);
+
+    $response = $this->actingAs($user)
+        ->postJson("/events/{$event->id}/spaces", ['name' => 'Barra', 'type' => 'bar', 'width' => 200, 'height' => 100, 'position_x' => 10, 'position_y' => 600])
+        ->assertCreated();
+
+    expect((float) $response->json('position_x'))->toBeGreaterThanOrEqual(100.0);
+});
+
 test('a table that becomes round gets equal width and height', function (): void {
     $user = User::factory()->create();
     $event = auditEvent($user, 8);

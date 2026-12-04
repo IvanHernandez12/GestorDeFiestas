@@ -187,7 +187,8 @@ class PublicGuestController extends Controller
     }
 
     /**
-     * Devuelve los datos públicos del evento a partir de su UUID público.
+     * Devuelve los datos públicos del evento a partir de su UUID público. No incluye los
+     * UUID de categoría: con ellos cualquiera podría responder por los invitados.
      */
     public function showEvent(string $publicUuid): JsonResponse
     {
@@ -226,7 +227,6 @@ class PublicGuestController extends Controller
                 'id' => $category->id,
                 'name' => $category->name,
                 'color' => $category->color,
-                'public_uuid' => $category->public_uuid,
                 'guest_count' => (int) $category->guest_count,
                 'priority' => (int) $category->priority,
             ])->all(),
