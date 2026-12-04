@@ -167,7 +167,7 @@ class EventWebController extends Controller
     public function updateTablePosition(Request $request, int $eventId, int $tableId, FloorPlanService $floorPlan): JsonResponse
     {
         $validated = $request->validate([
-            'position_x' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'position_x' => ['required', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
             'position_y' => ['required', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
             'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
             'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
@@ -254,6 +254,11 @@ class EventWebController extends Controller
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
             $table->fill($validated);
 
+            if ($table->shape === 'round') {
+                $table->height = isset($validated['height']) && ! isset($validated['width']) ? $validated['height'] : ($table->width ?? 76);
+                $table->width = $table->height;
+            }
+
             if ($table->isDirty(['position_x', 'position_y', 'width', 'height'])) {
                 $floorPlan->assertFree($lockedEvent, $table);
             }
@@ -320,7 +325,7 @@ class EventWebController extends Controller
             'shape' => ['sometimes', 'string', 'in:round,square,rectangle'],
             'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
             'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
-            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
+            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
             'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
         ];
     }

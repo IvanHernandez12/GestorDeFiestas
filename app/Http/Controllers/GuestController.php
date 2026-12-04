@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class GuestController extends Controller
 {
@@ -213,11 +214,17 @@ class GuestController extends Controller
         $guest->load('event.venue');
         $invitationUrl = route('public.invitations.show', ['qr_token' => $guest->qr_token]);
 
-        Mail::to($guest->email)->send(new GuestInvitation(
-            $guest,
-            $invitationUrl,
-            $validated['qr_png'],
-        ));
+        try {
+            Mail::to($guest->email)->send(new GuestInvitation(
+                $guest,
+                $invitationUrl,
+                $validated['qr_png'],
+            ));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json(['message' => 'No se pudo enviar el correo. Revisa la configuración e inténtalo de nuevo.'], 502);
+        }
 
         return response()->json([
             'message' => 'Invitación enviada correctamente.',

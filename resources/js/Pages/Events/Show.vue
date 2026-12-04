@@ -8,7 +8,7 @@
  */
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import QrcodeVue from 'qrcode.vue';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
@@ -89,9 +89,18 @@ const guestCategories = ref([...eventGuestCategories()]);
 const isCategoryFormVisible = ref(false);
 const isCreatingCategory = ref(false);
 const newCategoryName = ref('');
+const newCategoryQuota = ref('');
 
 watch(eventGuestCategories, (categories) => {
     guestCategories.value = [...categories];
+});
+/** Lugares sin asignar más los de la categoría general que nadie ocupa. */
+const freeCategoryQuota = computed(() => {
+    const assigned = guestCategories.value.reduce((total, category) => total + Number(category.guest_count ?? 0), 0);
+    const general = guestCategories.value.find((category) => category.name === 'Categoría General');
+    const generalFree = general ? Math.max(0, Number(general.guest_count) - (guestCountsByCategory.value[general.id] ?? 0)) : 0;
+
+    return Math.max(0, Number(props.event.guest_count) - assigned) + generalFree;
 });
 const guestCountsByCategory = computed(() => guests.value.reduce((counts, guest) => {
     const categoryId = guest.category_id;
@@ -323,6 +332,12 @@ function getXsrfToken() {
     return xsrfCookie ? decodeURIComponent(xsrfCookie.slice('XSRF-TOKEN='.length)) : '';
 }
 
+function closeCategoryForm() {
+    isCategoryFormVisible.value = false;
+    newCategoryName.value = '';
+    newCategoryQuota.value = '';
+}
+
 async function createGuestCategory() {
     if (isCreatingCategory.value) {
         return;
@@ -333,7 +348,7 @@ async function createGuestCategory() {
     isCreatingCategory.value = true;
 
     try {
-        const category = await requestApi(`/api/events/${props.event.id}/categories`, { method: 'POST', body: { name: newCategoryName.value.trim() } });
+        const category = await requestApi(`/api/events/${props.event.id}/categories`, { method: 'POST', body: { name: newCategoryName.value.trim(), guest_count: Number(newCategoryQuota.value) } });
 
         guestCategories.value = [...guestCategories.value, category];
 
@@ -341,9 +356,10 @@ async function createGuestCategory() {
             guestForm.value.category_id = category.id;
         }
 
-        newCategoryName.value = '';
-        isCategoryFormVisible.value = false;
+        closeCategoryForm();
         guestSuccess.value = 'Categoría creada correctamente.';
+        // El cupo de la categoría general y las mesas cambian en el servidor.
+        router.reload({ only: ['event'] });
     } catch (error) {
         guestError.value = error.message;
     } finally {
@@ -725,8 +741,12 @@ async function assignSeatsAutomatically() {
                             <label class="min-w-56 flex-1 space-y-1.5 text-sm font-semibold text-slate-700">Nombre de la categoría
                                 <input v-model.trim="newCategoryName" required maxlength="100" type="text" placeholder="Ej. Familia, Amigos" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
                             </label>
-                            <button type="submit" :disabled="isCreatingCategory || !newCategoryName" class="min-h-11 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">{{ isCreatingCategory ? 'Creando…' : 'Crear categoría' }}</button>
-                            <button type="button" :disabled="isCreatingCategory" class="min-h-11 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50" @click="isCategoryFormVisible = false; newCategoryName = ''">Cancelar</button>
+                            <label class="w-40 space-y-1.5 text-sm font-semibold text-slate-700">Cupo
+                                <input v-model="newCategoryQuota" required min="1" :max="freeCategoryQuota" step="1" type="number" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                            </label>
+                            <button type="submit" :disabled="isCreatingCategory || !newCategoryName || !freeCategoryQuota" class="min-h-11 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">{{ isCreatingCategory ? 'Creando…' : 'Crear categoría' }}</button>
+                            <button type="button" :disabled="isCreatingCategory" class="min-h-11 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50" @click="closeCategoryForm">Cancelar</button>
+                            <p class="w-full text-xs text-slate-500">{{ freeCategoryQuota ? `Hay ${freeCategoryQuota} lugares libres. Se descuentan de la categoría general.` : 'No quedan lugares libres: amplía el total de invitados.' }}</p>
                         </form>
                         <div v-if="permissions.manageGuests && !guestCategories.length" class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                             <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />

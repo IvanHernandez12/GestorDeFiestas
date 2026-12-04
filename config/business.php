@@ -22,6 +22,8 @@ return [
 
     'history_days' => 15,
 
+    'superadmin_password' => env('SUPERADMIN_PASSWORD'),
+
     'provider_discount_percent' => 10,
 
     'photos' => [

@@ -236,6 +236,11 @@ async function applySnapshot(state) {
     syncLayout(await requestJson(`/events/${props.event.id}/layout`, 'PUT', state));
 }
 
+/** Guarda solo la geometría: las sillas no se reescriben con datos que pueden estar atrasados. */
+function saveGeometry(state) {
+    return applySnapshot({ ...state, guests: [] });
+}
+
 const history = useFloorHistory(snapshot, applySnapshot);
 const { canUndo, canRedo } = history;
 
@@ -370,7 +375,7 @@ function endDrag(item, isTable) {
         emitSpaces();
     };
 
-    perform(selection.value.length > 1 ? () => applySnapshot(snapshot()) : moveOne, { before, failureTitle: 'No fue posible mover' });
+    perform(selection.value.length > 1 ? () => saveGeometry(snapshot()) : moveOne, { before, failureTitle: 'No fue posible mover' });
 }
 
 const transformerConfig = computed(() => {
@@ -430,7 +435,7 @@ function endResize(item, isTable, event) {
     }
 
     const after = snapshot();
-    perform(() => applySnapshot(after), { before, failureTitle: 'No fue posible cambiar el tamaño' });
+    perform(() => saveGeometry(after), { before, failureTitle: 'No fue posible cambiar el tamaño' });
 }
 
 function changeSelectedShape(event) {
@@ -445,7 +450,7 @@ function changeSelectedShape(event) {
         Object.assign(table, { shape, ...(shape === 'round' ? { height: table.width } : {}) });
     }
 
-    perform(() => applySnapshot(after), { before, failureTitle: 'No fue posible cambiar la forma' });
+    perform(() => saveGeometry(after), { before, failureTitle: 'No fue posible cambiar la forma' });
 }
 
 function nudge(deltaX, deltaY) {
@@ -476,7 +481,7 @@ function flushNudge() {
 
     if (JSON.stringify(before) !== JSON.stringify(snapshot())) {
         const after = snapshot();
-        perform(() => applySnapshot(after), { before, failureTitle: 'No fue posible mover' });
+        perform(() => saveGeometry(after), { before, failureTitle: 'No fue posible mover' });
     }
 }
 
@@ -519,7 +524,7 @@ function alignSelection(mode) {
     }
 
     const after = snapshot();
-    perform(() => applySnapshot(after), { before, failureTitle: 'No fue posible alinear' });
+    perform(() => saveGeometry(after), { before, failureTitle: 'No fue posible alinear' });
 }
 
 function duplicateSelection() {
@@ -531,8 +536,7 @@ function duplicateSelection() {
 
     perform(async () => {
         const created = [];
-
-        for (const { item, isTable } of sources) {
+        const duplicate = async ({ item, isTable }) => {
             const box = boxOf(item, isTable);
             const step = box.halfWidth * 2 + 12;
             const x = [item.x + step, item.x - step].find((value) => value >= box.halfWidth && value <= CANVAS_WIDTH - box.halfWidth);
@@ -545,6 +549,19 @@ function duplicateSelection() {
             const list = isTable ? tableNodes.value : spaceNodes.value;
             list.push(isTable ? normalizeTable(saved, list.length) : normalizeSpace(saved, list.length));
             created.push(keyOf(saved, isTable));
+        };
+
+        try {
+            for (const source of sources) {
+                await duplicate(source);
+            }
+        } catch (error) {
+            if (!created.length) {
+                throw error;
+            }
+
+            // Lo ya creado se conserva y puede deshacerse.
+            notify.error('Solo se duplicó una parte', error.message);
         }
 
         selection.value = created;

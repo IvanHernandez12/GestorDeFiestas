@@ -111,7 +111,7 @@ class EventSpaceController extends Controller
             'type' => [$creating ? 'required' : 'sometimes', 'string', 'in:bar,dance_floor,gift_table,stage,catering,photo_zone,other'],
             'width' => ['sometimes', 'integer', 'min:60', 'max:600'],
             'height' => ['sometimes', 'integer', 'min:40', 'max:600'],
-            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
+            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
             'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
         ];
     }

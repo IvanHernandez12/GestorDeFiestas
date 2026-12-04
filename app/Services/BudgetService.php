@@ -76,6 +76,9 @@ class BudgetService
         $packages = Package::query()
             ->with(['providers' => fn ($query) => $query->available()])
             ->whereNull('event_id')
+            ->where(fn ($query) => $query
+                ->whereDoesntHave('providers')
+                ->orWhereHas('providers', fn ($providers) => $providers->available()))
             ->where('category', $event->category)
             ->where('estimated_price', '<=', round($availableBudget / $factor, 2))
             ->orderBy('estimated_price')

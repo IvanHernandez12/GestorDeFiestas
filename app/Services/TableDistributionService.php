@@ -24,7 +24,7 @@ use InvalidArgumentException;
 
 class TableDistributionService
 {
-    private const GENERAL_CATEGORY = 'Categoría General';
+    public const GENERAL_CATEGORY = 'Categoría General';
 
     private const TABLE_CAPACITY = 8;
 
@@ -98,6 +98,7 @@ class TableDistributionService
             }
 
             $previousCount = $general->exists ? (int) $general->guest_count : 0;
+            $generalSeats = $general->exists ? (int) $general->tables()->sum('capacity') : 0;
 
             if ($generalCount > 0 || $general->exists) {
                 $general->guest_count = $generalCount;
@@ -105,12 +106,70 @@ class TableDistributionService
                 $general->save();
             }
 
-            if ($generalCount > $previousCount) {
-                $this->addTables($event, $general, $generalCount - $previousCount);
+            // Tras reducir y volver a ampliar, las sillas que sobraron se reutilizan.
+            $missingSeats = min($generalCount - $previousCount, $generalCount - $generalSeats);
+
+            if ($missingSeats > 0) {
+                $this->addTables($event, $general, $missingSeats);
                 $this->floorPlan->arrange($event);
             }
 
             $event->update(['guest_count' => $guestCount]);
+        });
+    }
+
+    /**
+     * Lugares que todavía pueden pasar a una categoría nueva: los sin asignar
+     * más los de la categoría general que nadie ocupa.
+     */
+    public function freeQuota(Event $event): int
+    {
+        $assigned = (int) $event->guestCategories()->sum('guest_count');
+        $general = $this->generalCategory($event);
+        $generalFree = $general->exists ? max(0, (int) $general->guest_count - $general->guests()->count()) : 0;
+
+        return max(0, (int) $event->guest_count - $assigned) + $generalFree;
+    }
+
+    /**
+     * Entrega cupo y mesas a una categoría recién creada sin cambiar el total del evento.
+     * Primero usa lugares sin asignar y el resto sale de la categoría general.
+     */
+    public function allocate(Event $event, GuestCategory $category): void
+    {
+        DB::transaction(function () use ($event, $category): void {
+            $quota = (int) $category->guest_count;
+            $unassigned = max(0, (int) $event->guest_count - (int) $event->guestCategories()->whereKeyNot($category->id)->sum('guest_count'));
+            $fromGeneral = max(0, $quota - $unassigned);
+            $general = $this->generalCategory($event);
+            $remaining = $quota;
+
+            if ($general->exists && $fromGeneral > 0) {
+                $general->update(['guest_count' => (int) $general->guest_count - $fromGeneral]);
+                $emptyTables = $general->tables()->whereDoesntHave('guests')->orderByDesc('table_number')->get();
+
+                foreach ($emptyTables as $table) {
+                    if ($remaining === 0) {
+                        break;
+                    }
+
+                    if ($table->capacity <= $remaining) {
+                        $table->update(['guest_category_id' => $category->id]);
+                        $remaining -= $table->capacity;
+
+                        continue;
+                    }
+
+                    $table->update(['capacity' => $table->capacity - $remaining]);
+
+                    break;
+                }
+            }
+
+            if ($remaining > 0) {
+                $this->addTables($event, $category, $remaining);
+                $this->floorPlan->arrange($event);
+            }
         });
     }
 

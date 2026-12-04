@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Event;
 use App\Models\Package;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\BudgetService;
 use App\Services\EventActivityLogger;
 use App\Services\EventLifecycle;
 use App\Services\PlanUpgradeService;
@@ -81,7 +83,7 @@ class PaymentSimulationController extends Controller
     /**
      * Confirma la compra de prueba y actualiza el recurso correspondiente.
      */
-    public function confirm(Request $request, PlanUpgradeService $upgrades, EventActivityLogger $logger): RedirectResponse
+    public function confirm(Request $request, PlanUpgradeService $upgrades, EventActivityLogger $logger, BudgetService $budget): RedirectResponse
     {
         abort_unless(config('services.payments.simulation'), 404);
 
@@ -115,7 +117,7 @@ class PaymentSimulationController extends Controller
             return to_route('web.events.show', ['eventId' => $event->id])->with('status', 'Plan actualizado.');
         }
 
-        DB::transaction(function () use ($validated, $user, $logger): void {
+        DB::transaction(function () use ($validated, $user, $logger, $budget): void {
             $purchase = Package::query()
                 ->whereKey($validated['id'])
                 ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
@@ -126,6 +128,16 @@ class PaymentSimulationController extends Controller
             if ($purchase->is_paid) {
                 throw ValidationException::withMessages([
                     'id' => 'Este paquete ya fue pagado.',
+                ]);
+            }
+
+            $event = Event::query()->whereKey($purchase->event_id)->lockForUpdate()->firstOrFail();
+
+            // Dos pagos iniciados antes de cobrar el primero no deben exceder el presupuesto.
+            if ($event->packages()->where('is_paid', true)->exists()
+                && (float) $purchase->estimated_price > $budget->calculateAvailableBudget($event)) {
+                throw ValidationException::withMessages([
+                    'id' => 'Este paquete supera el presupuesto disponible.',
                 ]);
             }
 
