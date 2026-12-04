@@ -17,6 +17,7 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventInsightController;
 use App\Http\Controllers\EventPackageController;
 use App\Http\Controllers\EventPhotoController;
+use App\Http\Controllers\GuestCategoryController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PublicGuestController;
@@ -96,6 +97,7 @@ Route::patch('/events/{eventId}/guests/{guestId}/attendance', [GuestController::
     ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('events.guests.attendance');
 Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function (): void {
+    Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])->whereNumber('eventId')->name('events.categories.store');
     Route::get('/events/{event}/activity', [EventInsightController::class, 'activity'])->whereNumber('event')->name('events.activity');
     Route::post('/events/{event}/seating-assistant', [EventInsightController::class, 'assignSeats'])->whereNumber('event')->name('events.seating-assistant');
     Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');

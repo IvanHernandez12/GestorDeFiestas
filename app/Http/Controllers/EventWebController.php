@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Renderiza las páginas Inertia del panel de eventos y administra su plano de mesas.
  */
@@ -66,15 +66,15 @@ class EventWebController extends Controller
     /**
      * Muestra los detalles de un evento propio según su etapa y plan.
      */
-    public function show(Request $request, int $eventId, EventAccess $access): Response
+    public function show(Request $request, int $eventId, EventAccess $access, FloorPlanService $floorPlan): Response
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $event = $user->events()
-            ->with(['venue', 'plan', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers'])
-            ->findOrFail($eventId);
+        $event = $user->events()->findOrFail($eventId);
         Gate::authorize('view', $event);
+        $floorPlan->ensureStage($event);
+        $event->load(['venue', 'plan', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers']);
 
         return Inertia::render('Events/Show', [
             'event' => $access->present($event),
@@ -169,6 +169,8 @@ class EventWebController extends Controller
         $validated = $request->validate([
             'position_x' => ['required', 'numeric', 'min:0', 'max:1000'],
             'position_y' => ['required', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
+            'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
+            'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
         ]);
 
         $user = $request->user();
@@ -179,6 +181,11 @@ class EventWebController extends Controller
         $table = DB::transaction(function () use ($event, $tableId, $validated, $floorPlan): Table {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
+
+            if ($table->shape === 'round' && (isset($validated['width']) || isset($validated['height']))) {
+                $validated['width'] = $validated['height'] = $validated['width'] ?? $validated['height'];
+            }
+
             $table->fill($validated);
             $floorPlan->assertFree($lockedEvent, $table);
             $table->save();
@@ -190,6 +197,8 @@ class EventWebController extends Controller
             'id' => $table->id,
             'position_x' => $table->position_x,
             'position_y' => $table->position_y,
+            'width' => $table->width,
+            'height' => $table->height,
         ]);
     }
 

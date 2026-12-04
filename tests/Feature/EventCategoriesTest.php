@@ -75,6 +75,13 @@ class EventCategoriesTest extends TestCase
 
         $eventId = $response->json('id');
         $this->assertDatabaseHas('events', ['id' => $eventId, 'venue_id' => $venue->id]);
+        $this->assertDatabaseHas('event_spaces', [
+            'event_id' => $eventId,
+            'name' => 'ESCENARIO',
+            'type' => 'main_stage',
+            'width' => 300,
+            'height' => 54,
+        ]);
         $this->assertDatabaseHas('guest_categories', [
             'event_id' => $eventId,
             'name' => 'Familia',

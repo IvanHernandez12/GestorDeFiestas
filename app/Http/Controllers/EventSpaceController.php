@@ -7,7 +7,7 @@
  *
  * @creado 25/noviembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Administra los espacios personalizables del plano de un evento propio.
  */
@@ -69,6 +69,7 @@ class EventSpaceController extends Controller
         $space = DB::transaction(function () use ($event, $spaceId, $validated, $floorPlan) {
             Event::query()->whereKey($event->id)->lockForUpdate()->first();
             $space = $event->eventSpaces()->findOrFail($spaceId);
+            abort_if($space->type === 'main_stage' && isset($validated['type']), 422, 'El tipo del escenario principal no se puede cambiar.');
             $space->fill($validated);
 
             if ($space->isDirty(['position_x', 'position_y', 'width', 'height'])) {
@@ -94,6 +95,7 @@ class EventSpaceController extends Controller
         $event = $user->events()->findOrFail($eventId);
         Gate::authorize('manageLayout', $event);
         $space = $event->eventSpaces()->findOrFail($spaceId);
+        abort_if($space->type === 'main_stage', 422, 'El escenario principal no se puede eliminar.');
         $space->delete();
 
         return response()->json(['id' => $spaceId]);
@@ -108,7 +110,7 @@ class EventSpaceController extends Controller
             'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:100'],
             'type' => [$creating ? 'required' : 'sometimes', 'string', 'in:bar,dance_floor,gift_table,stage,catering,photo_zone,other'],
             'width' => ['sometimes', 'integer', 'min:60', 'max:600'],
-            'height' => ['sometimes', 'integer', 'min:60', 'max:600'],
+            'height' => ['sometimes', 'integer', 'min:40', 'max:600'],
             'position_x' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
             'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
         ];

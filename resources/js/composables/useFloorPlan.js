@@ -8,7 +8,6 @@
 
 export const CANVAS_WIDTH = 900;
 export const MAX_HEIGHT = 3000;
-export const TOP = 104;
 export const GRID = 10;
 const SEAT_MARGIN = 29;
 const GAP = 2;
@@ -42,7 +41,7 @@ export function resolveMove(moving, wanted, others, height) {
     const limit = (value, minimum, maximum) => Math.max(Math.min(minimum, 0), Math.min(Math.max(maximum, 0), value));
     const target = {
         x: limit(wanted.x, Math.max(...moving.map((box) => box.halfWidth - box.x)), Math.min(...moving.map((box) => CANVAS_WIDTH - box.halfWidth - box.x))),
-        y: limit(wanted.y, Math.max(...moving.map((box) => TOP + box.halfHeight - box.y)), Math.min(...moving.map((box) => height - box.halfHeight - box.y))),
+        y: limit(wanted.y, Math.max(...moving.map((box) => box.halfHeight - box.y)), Math.min(...moving.map((box) => height - box.halfHeight - box.y))),
     };
     const blockerAt = (delta) => {
         for (const box of moving) {

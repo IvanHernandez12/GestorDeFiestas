@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 03/diciembre/2026
  * @descripción Muestra el detalle del evento y sus pestañas de gestión.
  */
 
@@ -84,7 +84,15 @@ const guestStatusFilters = [
     { value: 'rejected', label: 'Rechazados' },
 ];
 
-const guestCategories = computed(() => props.event.guest_categories ?? props.event.guestCategories ?? []);
+const eventGuestCategories = () => props.event.guest_categories ?? props.event.guestCategories ?? [];
+const guestCategories = ref([...eventGuestCategories()]);
+const isCategoryFormVisible = ref(false);
+const isCreatingCategory = ref(false);
+const newCategoryName = ref('');
+
+watch(eventGuestCategories, (categories) => {
+    guestCategories.value = [...categories];
+});
 const guestCountsByCategory = computed(() => guests.value.reduce((counts, guest) => {
     const categoryId = guest.category_id;
 
@@ -313,6 +321,34 @@ function getXsrfToken() {
     const xsrfCookie = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
 
     return xsrfCookie ? decodeURIComponent(xsrfCookie.slice('XSRF-TOKEN='.length)) : '';
+}
+
+async function createGuestCategory() {
+    if (isCreatingCategory.value) {
+        return;
+    }
+
+    guestSuccess.value = '';
+    guestError.value = '';
+    isCreatingCategory.value = true;
+
+    try {
+        const category = await requestApi(`/api/events/${props.event.id}/categories`, { method: 'POST', body: { name: newCategoryName.value.trim() } });
+
+        guestCategories.value = [...guestCategories.value, category];
+
+        if (Number(category.guest_count) > 0 && !guestForm.value.category_id) {
+            guestForm.value.category_id = category.id;
+        }
+
+        newCategoryName.value = '';
+        isCategoryFormVisible.value = false;
+        guestSuccess.value = 'Categoría creada correctamente.';
+    } catch (error) {
+        guestError.value = error.message;
+    } finally {
+        isCreatingCategory.value = false;
+    }
 }
 
 function getValidationMessage(responseData) {
@@ -680,6 +716,18 @@ async function assignSeatsAutomatically() {
                             <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />
                             {{ guestError }}
                         </div>
+                        <div v-if="permissions.manageGuests" class="flex justify-end">
+                            <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 text-sm font-bold text-blue-700 transition hover:bg-blue-50" :aria-expanded="isCategoryFormVisible" @click="isCategoryFormVisible = !isCategoryFormVisible; guestError = ''">
+                                <AppIcon name="plus" :size="15" />Nueva categoría
+                            </button>
+                        </div>
+                        <form v-if="permissions.manageGuests && isCategoryFormVisible" class="flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4" @submit.prevent="createGuestCategory">
+                            <label class="min-w-56 flex-1 space-y-1.5 text-sm font-semibold text-slate-700">Nombre de la categoría
+                                <input v-model.trim="newCategoryName" required maxlength="100" type="text" placeholder="Ej. Familia, Amigos" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                            </label>
+                            <button type="submit" :disabled="isCreatingCategory || !newCategoryName" class="min-h-11 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">{{ isCreatingCategory ? 'Creando…' : 'Crear categoría' }}</button>
+                            <button type="button" :disabled="isCreatingCategory" class="min-h-11 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50" @click="isCategoryFormVisible = false; newCategoryName = ''">Cancelar</button>
+                        </form>
                         <div v-if="permissions.manageGuests && !guestCategories.length" class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                             <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />
                             Agrega categorías de invitados a este evento antes de registrar invitados.

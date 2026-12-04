@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 26/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Lista, crea y muestra eventos del usuario autenticado.
  */
@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\EventAccess;
 use App\Services\EventActivityLogger;
 use App\Services\EventLifecycle;
+use App\Services\FloorPlanService;
 use App\Services\PlanLimitService;
 use App\Services\TableDistributionService;
 use Illuminate\Http\JsonResponse;
@@ -201,6 +202,7 @@ class EventController extends Controller
             }
 
             $tableDistributionService->distribute($event);
+            $event->eventSpaces()->create(FloorPlanService::MAIN_STAGE);
 
             return $event;
         });

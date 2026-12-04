@@ -32,8 +32,11 @@ class FloorPlanService
 
     public const MAX_HEIGHT = 3000;
 
-    /** Franja superior reservada al escenario fijo. */
+    /** Altura desde la que se acomoda automáticamente: debajo del escenario inicial. */
     public const TOP = 104;
+
+    /** Ubicación inicial del escenario principal, que después puede moverse. */
+    public const MAIN_STAGE = ['name' => 'ESCENARIO', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 51, 'width' => 300, 'height' => 54];
 
     /** Espacio que ocupan las sillas alrededor de una mesa. */
     public const SEAT_MARGIN = 29;
@@ -42,6 +45,24 @@ class FloorPlanService
 
     /** @var list<string> */
     public const TEMPLATES = ['banquet', 'aisle', 'horseshoe', 'dance_floor'];
+
+    /**
+     * Garantiza que el evento tenga escenario principal, sin encimarlo sobre lo ya colocado.
+     */
+    public function ensureStage(Event $event): void
+    {
+        DB::transaction(function () use ($event): void {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            if ($event->eventSpaces()->where('type', 'main_stage')->exists()) {
+                return;
+            }
+
+            $stage = $event->eventSpaces()->make(self::MAIN_STAGE);
+            $this->place($event, $stage);
+            $stage->save();
+        });
+    }
 
     /**
      * @throws ValidationException cuando el elemento chocaría con otro ya colocado.
@@ -140,6 +161,7 @@ class FloorPlanService
     {
         DB::transaction(function () use ($event, $tables, $spaces, $guests): void {
             Event::query()->whereKey($event->id)->lockForUpdate()->first();
+            $this->guardStage($event, $spaces);
 
             $changed = [
                 ...$this->syncItems($event->tables()->get(), $tables, fn (): Table => $event->tables()->make(), 'table_number'),
@@ -206,6 +228,22 @@ class FloorPlanService
                 $obstacles[] = $this->box($table);
             }
         });
+    }
+
+    /**
+     * El escenario principal no se elimina, no cambia de tipo y no se duplica.
+     *
+     * @param  list<array<string, mixed>>  $spaces
+     */
+    private function guardStage(Event $event, array $spaces): void
+    {
+        $stageId = $event->eventSpaces()->where('type', 'main_stage')->value('id');
+        $received = collect($spaces)->where('type', 'main_stage');
+
+        if (($stageId === null && $received->isNotEmpty())
+            || ($stageId !== null && ($received->count() !== 1 || (int) ($received->first()['id'] ?? 0) !== (int) $stageId))) {
+            throw ValidationException::withMessages(['spaces' => 'El escenario principal no se puede eliminar, duplicar ni cambiar de tipo.']);
+        }
     }
 
     /**
@@ -434,7 +472,7 @@ class FloorPlanService
     {
         return $box['x'] - $box['halfWidth'] >= 0
             && $box['x'] + $box['halfWidth'] <= self::CANVAS_WIDTH
-            && $box['y'] - $box['halfHeight'] >= self::TOP
+            && $box['y'] - $box['halfHeight'] >= 0
             && $box['y'] + $box['halfHeight'] <= self::MAX_HEIGHT
             && $this->blocker($box, $others) === null;
     }
