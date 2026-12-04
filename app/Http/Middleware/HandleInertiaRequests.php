@@ -14,6 +14,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\EventLifecycle;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -52,6 +53,11 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user()?->only('id', 'name', 'email'),
             ],
+            'activeEvent' => function () use ($request): ?array {
+                $user = $request->user();
+
+                return $user === null ? null : app(EventLifecycle::class)->activeEventFor($user)?->only('id', 'name');
+            },
         ];
     }
 }

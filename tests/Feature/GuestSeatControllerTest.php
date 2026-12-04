@@ -14,12 +14,14 @@
 
 use App\Models\Event;
 use App\Models\Guest;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 function createSeatReservationFixture(User $user, int $capacity = 4): array
 {
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('basic')->id,
         'name' => 'Evento con sillas',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -178,6 +180,7 @@ test('prevents assigning a table from another event', function (): void {
     $user = User::factory()->create();
     [$event, $table] = createSeatReservationFixture($user);
     $anotherEvent = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('basic')->id,
         'name' => 'Otro evento',
         'category' => 'Boda',
         'event_date' => '2027-06-10',

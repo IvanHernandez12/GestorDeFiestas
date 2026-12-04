@@ -14,6 +14,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Plan;
 use App\Models\User;
 use App\Models\Venue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +39,7 @@ class PublicGuestControllerTest extends TestCase
             'google_maps_url' => 'https://maps.example/venue',
         ]);
         $event = $user->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'venue_id' => $venue->id,
             'name' => 'Boda de prueba',
             'category' => 'Boda',
@@ -100,6 +102,7 @@ class PublicGuestControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $event = $user->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'name' => 'Boda de prueba',
             'category' => 'Boda',
             'event_date' => '2026-12-12',
@@ -135,6 +138,7 @@ class PublicGuestControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $event = $user->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'name' => 'Boda sin sillas',
             'category' => 'Boda',
             'event_date' => '2026-12-12',

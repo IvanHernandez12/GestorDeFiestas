@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Event;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,6 +18,7 @@ class PaymentSimulationControllerTest extends TestCase
         config()->set('services.payments.simulation', true);
         $user = User::factory()->create();
         $event = $user->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'name' => 'Boda de prueba',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -54,6 +56,7 @@ class PaymentSimulationControllerTest extends TestCase
         $owner = User::factory()->create();
         $anotherUser = User::factory()->create();
         $event = $owner->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'name' => 'Evento privado',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -81,33 +84,24 @@ class PaymentSimulationControllerTest extends TestCase
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'is_paid' => false]);
     }
 
-    public function test_confirming_a_paid_plan_updates_the_authenticated_users_plan(): void
+    public function test_confirming_a_paid_plan_upgrades_the_active_event(): void
     {
         config()->set('services.payments.simulation', true);
         $user = User::factory()->create();
-        $plan = Plan::query()->create([
-            'name' => 'Básico',
-            'slug' => 'basic',
-            'price' => 299,
-            'max_events' => 5,
-            'max_guests' => 200,
-            'is_free' => false,
-        ]);
+        $event = $this->planningEvent($user, 'free');
+        $plan = Plan::fromCatalog('basic');
 
         $this->actingAs($user)
             ->get("/simulate-payment?type=plan&id={$plan->id}")
             ->assertOk();
         $token = $this->app['session']->get('payment_simulation_intent.token');
 
-        $response = $this->actingAs($user)
-            ->post('/simulate-payment/confirm', [
-                'type' => 'plan',
-                'id' => $plan->id,
-                'token' => $token,
-            ]);
+        $this->actingAs($user)
+            ->post('/simulate-payment/confirm', ['type' => 'plan', 'id' => $plan->id, 'token' => $token])
+            ->assertRedirect("/events/{$event->id}");
 
-        $response->assertRedirect('/events');
-        $this->assertDatabaseHas('users', ['id' => $user->id, 'plan_id' => $plan->id]);
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'plan_id' => $plan->id, 'guest_count' => 50]);
+        $this->assertDatabaseHas('plan_purchases', ['event_id' => $event->id, 'to_plan_id' => $plan->id, 'amount' => 100]);
     }
 
     public function test_confirmation_token_cannot_be_reused(): void
@@ -115,6 +109,7 @@ class PaymentSimulationControllerTest extends TestCase
         config()->set('services.payments.simulation', true);
         $user = User::factory()->create();
         $event = $user->events()->create([
+            'plan_id' => Plan::fromCatalog('basic')->id,
             'name' => 'Boda de prueba',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -159,38 +154,45 @@ class PaymentSimulationControllerTest extends TestCase
     {
         config()->set('services.payments.simulation', true);
         $user = User::factory()->create();
-        $premium = Plan::query()->create([
-            'name' => 'Premium',
-            'slug' => 'premium',
-            'price' => 699,
-            'max_events' => null,
-            'max_guests' => 1000,
-            'is_free' => false,
-        ]);
-        $basic = Plan::query()->create([
-            'name' => 'Básico',
-            'slug' => 'basic',
-            'price' => 299,
-            'max_events' => 5,
-            'max_guests' => 200,
-            'is_free' => false,
-        ]);
-        $user->update(['plan_id' => $premium->id]);
+        $event = $this->planningEvent($user, 'advanced');
+        $basic = Plan::fromCatalog('basic');
 
         $this->actingAs($user)
             ->get("/simulate-payment?type=plan&id={$basic->id}")
-            ->assertOk();
+            ->assertRedirect('/plans')
+            ->assertSessionHasErrors('subscribe');
+
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'plan_id' => Plan::fromCatalog('advanced')->id]);
+        $this->assertDatabaseCount('plan_purchases', 0);
+    }
+
+    public function test_payment_started_in_planning_is_rejected_once_the_event_day_arrives(): void
+    {
+        config()->set('services.payments.simulation', true);
+        $user = User::factory()->create();
+        $event = $this->planningEvent($user, 'free');
+        $plan = Plan::fromCatalog('basic');
+        $this->actingAs($user)->get("/simulate-payment?type=plan&id={$plan->id}")->assertOk();
         $token = $this->app['session']->get('payment_simulation_intent.token');
+        $this->travelTo('2027-05-10 18:00:00');
 
         $this->actingAs($user)
-            ->post('/simulate-payment/confirm', [
-                'type' => 'plan',
-                'id' => $basic->id,
-                'token' => $token,
-            ])
-            ->assertRedirect()
+            ->post('/simulate-payment/confirm', ['type' => 'plan', 'id' => $plan->id, 'token' => $token])
             ->assertSessionHasErrors('id');
 
-        $this->assertDatabaseHas('users', ['id' => $user->id, 'plan_id' => $premium->id]);
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'plan_id' => Plan::free()->id]);
+    }
+
+    private function planningEvent(User $user, string $planSlug): Event
+    {
+        return $user->events()->create([
+            'plan_id' => Plan::fromCatalog($planSlug)->id,
+            'name' => 'Boda de prueba',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 0,
+            'public_uuid' => (string) Str::uuid(),
+        ]);
     }
 }

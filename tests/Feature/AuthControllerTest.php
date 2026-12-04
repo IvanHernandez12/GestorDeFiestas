@@ -66,8 +66,7 @@ test('registers a user on the free plan and issues a token', function (): void {
     ]);
     $this->assertDatabaseHas('plans', [
         'slug' => 'free',
-        'max_events' => 1,
-        'max_guests' => 50,
+        'max_guests' => 10,
         'is_free' => true,
     ]);
 });

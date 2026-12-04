@@ -3,6 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 29/noviembre/2026
+ * @modificado 02/diciembre/2026
  * @descripción Página pública de bienvenida (landing page) para Gestor de Fiestas by BigBitByte.
  */
 
@@ -10,6 +11,25 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppIcon from '../Components/AppIcon.vue';
 import AnimatedNumber from '../Components/AnimatedNumber.vue';
+
+const props = defineProps({
+    plans: { type: Array, required: true },
+});
+
+const planCopy = {
+    free: { audience: 'Para probar', description: 'Reuniones pequeñas: registra invitados y comparte su QR.' },
+    basic: { audience: 'Eventos íntimos', description: 'Suma croquis 2D, presupuesto y proveedores.' },
+    intermediate: { audience: 'Bodas y aniversarios', description: 'Celebraciones medianas con descuento y reportes.' },
+    advanced: { audience: 'Grandes galas', description: 'Eventos grandes con álbum, asistente de acomodo y bitácora.' },
+};
+const planCards = computed(() => props.plans.map((plan) => ({
+    ...plan,
+    ...planCopy[plan.slug],
+    isHighlighted: plan.slug === 'intermediate',
+    priceLabel: `$${new Intl.NumberFormat('es-MX').format(plan.price)}`,
+})));
+const maxGuestLimit = computed(() => Math.max(...props.plans.map((plan) => plan.max_guests)));
+const freeGuestLimit = computed(() => props.plans.find((plan) => plan.slug === 'free')?.max_guests ?? 10);
 
 const page = usePage();
 const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
@@ -31,10 +51,10 @@ const demoForm = reactive({
     email: '',
     eventType: 'Boda o Banquete Social',
 });
-const faqs = [
+const faqs = computed(() => [
     {
         question: '¿Puedo empezar sin pagar nada?',
-        answer: 'Sí. El plan gratuito te permite organizar eventos de hasta 30 invitados con croquis 2D, pases QR y seguimiento de asistencias. Puedes actualizar cuando lo necesites.',
+        answer: `Sí. El plan gratuito incluye hasta ${freeGuestLimit.value} invitados con registro, confirmación e invitaciones QR. Puedes ampliarlo antes del día del evento.`,
     },
     {
         question: '¿Cómo funcionan los pases QR?',
@@ -46,13 +66,17 @@ const faqs = [
     },
     {
         question: '¿Puedo cambiar de plan más adelante?',
-        answer: 'Sí. Puedes suscribirte al plan que mejor se adapte a tu evento y cambiar en cualquier momento sin perder la información ya capturada.',
+        answer: 'Sí. Mientras tu evento esté en planeación puedes subir de plan pagando la diferencia, sin perder lo ya capturado.',
     },
     {
         question: '¿Qué pasa con mis datos y los de mis invitados?',
         answer: 'La información se usa únicamente para la organización del evento. Los accesos están protegidos por autenticación y cada organizador administra únicamente sus propios eventos.',
     },
-];
+    {
+        question: '¿Puedo cambiar la fecha o eliminar mi evento?',
+        answer: 'No. La fecha se confirma al crear el evento (máximo 6 meses adelante) y a partir de ese momento el evento no se puede eliminar.',
+    },
+]);
 
 function toggleFaq(index) {
     openFaq.value = openFaq.value === index ? null : index;
@@ -237,7 +261,7 @@ onBeforeUnmount(() => {
                     </h1>
 
                     <p class="mt-6 max-w-2xl text-lg leading-relaxed font-normal text-ink-body sm:text-xl">
-                        Desde croquis 2D interactivos y pases digitales con QR hasta presupuestos auditables y marketplace de proveedores. Todo en un solo lugar.
+                        Desde croquis 2D interactivos y pases digitales con QR hasta control de presupuesto y catálogo de proveedores. Todo en un solo lugar.
                     </p>
 
                     <div class="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:mt-10 sm:w-auto sm:flex-row sm:gap-4">
@@ -256,7 +280,7 @@ onBeforeUnmount(() => {
                         </span>
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 font-semibold text-blue-700 animate-pop-in" style="animation-delay: 80ms">
                             <AppIcon name="clock" :size="13" />
-                            Despliegue en 5 minutos
+                            Empieza gratis
                         </span>
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-violet-100 bg-violet-50 px-3 py-1.5 font-semibold text-violet-700 animate-pop-in" style="animation-delay: 160ms">
                             <AppIcon name="users" :size="13" />
@@ -281,7 +305,7 @@ onBeforeUnmount(() => {
                                 <div class="flex items-center gap-2">
                                     <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                                         <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>
-                                        Conexión Activa
+                                        Vista ilustrativa
                                     </span>
                                 </div>
                             </div>
@@ -312,11 +336,11 @@ onBeforeUnmount(() => {
                                     <div class="mb-2 flex items-center justify-between gap-3">
                                         <span class="rounded-md bg-brand-50 px-2 py-0.5 font-mono text-xs font-bold text-brand-600 sm:text-sm">#EVT-004821</span>
                                         <span class="flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span> En vivo
+                                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span> Ejemplo
                                         </span>
                                     </div>
                                     <p class="text-xs font-medium text-ink-body">
-                                        Sincronizado en tiempo real con recepción y cocina. Cero colisiones de asignación.
+                                        Mesas y asientos organizados sin encimarse.
                                     </p>
                                 </div>
 
@@ -333,7 +357,7 @@ onBeforeUnmount(() => {
                                     </div>
                                     <div class="pr-2 text-left">
                                         <div class="inline-flex items-center gap-1 rounded bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                                            <span class="material-symbols-outlined text-xs">bolt</span> ESCANEO 0.4s
+                                            <span class="material-symbols-outlined text-xs">bolt</span> PASE QR
                                         </div>
                                         <div class="mt-0.5 text-xs font-bold text-ink-heading">Acceso QR Verificado</div>
                                         <div class="text-[11px] text-ink-muted">Mesa 14 • Familia Morales</div>
@@ -349,24 +373,24 @@ onBeforeUnmount(() => {
             <section id="empresas" class="border-y border-slate-200/80 bg-white py-8 sm:py-10">
                 <div v-reveal class="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
                     <p class="mb-6 text-xs font-bold tracking-widest text-ink-muted uppercase sm:text-sm">
-                        Más de 939 invitados gestionados en los mejores salones, banquetes y bodas
+                        Lo que incluye cada evento
                     </p>
                     <div class="mx-auto grid max-w-4xl grid-cols-2 items-center justify-center gap-6 sm:gap-8 md:grid-cols-4">
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl"><AnimatedNumber :value="939" prefix="+" /></span>
-                            <span class="mt-1 text-xs font-medium text-ink-muted">Invitados acreditados</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-ink-heading sm:text-3xl"><AnimatedNumber :value="freeGuestLimit" /></span>
+                            <span class="mt-1 text-xs font-medium text-ink-muted">Invitados en el plan gratuito</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-brand-600 sm:text-3xl"><AnimatedNumber :value="90" suffix="%" /></span>
-                            <span class="mt-1 text-xs font-medium text-ink-muted">Check-in sin filas</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-brand-600 sm:text-3xl"><AnimatedNumber :value="maxGuestLimit" /></span>
+                            <span class="mt-1 text-xs font-medium text-ink-muted">Invitados en el plan Avanzado</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-emerald-600 sm:text-3xl"><AnimatedNumber :value="2" suffix=" seg" /></span>
-                            <span class="mt-1 text-xs font-medium text-ink-muted">Respuesta de escaneo QR</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-emerald-600 sm:text-3xl"><AnimatedNumber :value="6" suffix=" meses" /></span>
+                            <span class="mt-1 text-xs font-medium text-ink-muted">De anticipación máxima</span>
                         </div>
                         <div class="flex flex-col items-center rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-indigo-600 sm:text-3xl"><AnimatedNumber :value="0" /></span>
-                            <span class="mt-1 text-xs font-medium text-ink-muted">Colisiones en mesas</span>
+                            <span class="whitespace-nowrap text-2xl font-extrabold tracking-tight text-indigo-600 sm:text-3xl"><AnimatedNumber :value="15" suffix=" días" /></span>
+                            <span class="mt-1 text-xs font-medium text-ink-muted">Para consultar eventos pasados</span>
                         </div>
                     </div>
                 </div>
@@ -397,7 +421,7 @@ onBeforeUnmount(() => {
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 01</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Dashboard Ejecutivo &amp; Folios Auditables</h3>
                                 <p class="text-sm leading-relaxed text-ink-body">
-                                    Panel centralizado con telemetría en tiempo real y generación de folios inviolables (<span class="font-mono text-xs font-bold text-brand-600">#EVT-XXXXXX</span>) para trazabilidad legal y financiera.
+                                    Panel centralizado con folio por evento (<span class="font-mono text-xs font-bold text-brand-600">EVT-XXXXXX</span>) y bitácora de movimientos en el plan Avanzado.
                                 </p>
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
@@ -415,7 +439,7 @@ onBeforeUnmount(() => {
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 02</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Padrón &amp; Priorización Inteligente</h3>
                                 <p class="text-sm leading-relaxed text-ink-body">
-                                    Segmentación estratégica con paleta de prioridades (Familia, Amigos, Trabajo y General). Confirmación RSVP con control de dietas y restricciones.
+                                    Segmentación estratégica con paleta de prioridades (Familia, Amigos, Trabajo y General). Confirmación de asistencia desde el celular.
                                 </p>
                             </div>
                             <div class="mt-6 flex items-center gap-2 border-t border-slate-100 pt-4">
@@ -501,11 +525,11 @@ onBeforeUnmount(() => {
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 06</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Marketplace de Proveedores Verificados</h3>
                                 <p class="text-sm leading-relaxed text-ink-body">
-                                    Catálogo curado con convenios exclusivos, contratos estandarizados y hasta un 10% de descuento directo en banquetes y amenidades.
+                                    Catálogo de proveedores y paquetes, con 10% de descuento en los planes Intermedio y Avanzado.
                                 </p>
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
-                                <span>10% Ahorro Homologado</span>
+                                <span>10% desde plan Intermedio</span>
                                 <span class="material-symbols-outlined text-base">verified</span>
                             </div>
                         </div>
@@ -519,11 +543,11 @@ onBeforeUnmount(() => {
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 07</span>
                                 <h3 class="mt-1 mb-3 text-2xl font-bold text-ink-heading">Álbum Digital &amp; Evidencias en Vivo</h3>
                                 <p class="max-w-2xl text-sm leading-relaxed text-ink-body">
-                                    Galería colaborativa en la nube. Los asistentes y fotógrafos escanean un QR para subir fotografías en alta definición durante la fiesta, conservando los recuerdos más preciados en una sola bóveda segura.
+                                    Álbum compartido del plan Avanzado: tú y tus invitados suben hasta 200 fotos desde el celular el día del evento y al día siguiente.
                                 </p>
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
-                                <span>Almacenamiento HD en la Nube</span>
+                                <span>Disponible 15 días tras el evento</span>
                                 <span class="inline-flex items-center gap-1 font-semibold text-slate-500">Descarga masiva en 1 clic</span>
                             </div>
                         </div>
@@ -549,7 +573,7 @@ onBeforeUnmount(() => {
                             </span>
                             <span class="absolute right-6 top-6 text-4xl font-black text-slate-100">01</span>
                             <h3 class="mt-6 text-xl font-extrabold text-ink-heading">Crea el evento</h3>
-                            <p class="mt-2 text-sm leading-6 text-ink-muted">Define fecha, categoría, invitados y presupuesto. El sistema te guía con un resumen de avance en tiempo real.</p>
+                            <p class="mt-2 text-sm leading-6 text-ink-muted">Define nombre, fecha e invitados. Empiezas gratis y el sistema te guía con un resumen de avance.</p>
                         </article>
                         <article class="relative rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl">
                             <span class="grid size-16 place-items-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
@@ -594,189 +618,42 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div v-reveal="{ delay: 80 }" class="mx-auto grid max-w-7xl grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-4">
-                        <!-- PLAN 0: GRATUITO -->
-                        <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-surface-card p-6 shadow-sm transition-all hover:shadow-loom sm:p-7">
+                        <div
+                            v-for="plan in planCards"
+                            :key="plan.slug"
+                            class="relative flex flex-col justify-between rounded-3xl p-6 sm:p-7"
+                            :class="plan.isHighlighted ? 'border-2 border-brand-600 bg-white shadow-loom-lg xl:-mt-4' : 'border border-slate-200 bg-surface-card shadow-sm transition-all hover:shadow-loom'"
+                        >
+                            <div v-if="plan.isHighlighted" class="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-4 py-1 text-xs font-bold tracking-wider whitespace-nowrap text-white uppercase shadow-sm">
+                                Recomendado
+                            </div>
                             <div>
-                                <div class="text-xs font-bold tracking-wider text-ink-muted uppercase">Eventos Íntimos</div>
-                                <h3 class="mt-1 text-xl font-bold text-ink-heading sm:text-2xl">Plan Gratuito</h3>
-                                <p class="mt-2 text-sm text-ink-muted">Para recepciones pequeñas, bautizos y reuniones familiares selectas.</p>
+                                <div class="text-xs font-bold tracking-wider uppercase" :class="plan.isHighlighted ? 'text-brand-600' : 'text-ink-muted'">{{ plan.audience }}</div>
+                                <h3 class="mt-1 text-xl font-bold text-ink-heading sm:text-2xl">Plan {{ plan.name }}</h3>
+                                <p class="mt-2 text-sm text-ink-muted">{{ plan.description }}</p>
                                 <div class="my-6">
                                     <div class="flex items-baseline gap-1">
-                                        <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight text-ink-heading sm:text-4xl">$0</span>
+                                        <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight sm:text-4xl" :class="plan.isHighlighted ? 'text-brand-600' : 'text-ink-heading'">{{ plan.priceLabel }}</span>
                                         <span class="text-sm font-semibold text-ink-muted">MXN / evento</span>
                                     </div>
                                     <div class="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
-                                        Capacidad: Hasta 30 invitados
+                                        Capacidad: Hasta {{ plan.max_guests }} invitados
                                     </div>
                                 </div>
-                                <div class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Acomodo de 30 invitados en mapa 2D interactivo.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Invitaciones con código QR individual.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Gestión de asistentes (RSVP en tiempo real).</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Registro y auditoría de asistencia en puerta por QR (quién llegó y quién no).</span>
-                                    </div>
-                                </div>
+                                <ul class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
+                                    <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2.5">
+                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600" aria-hidden="true">check_circle</span>
+                                        <span>{{ feature }}</span>
+                                    </li>
+                                </ul>
                             </div>
                             <div class="mt-8 pt-4">
                                 <Link
                                     :href="planActionHref"
-                                    class="inline-flex w-full items-center justify-center rounded-full bg-slate-100 px-5 py-3.5 text-sm font-bold text-ink-heading transition-all hover:bg-slate-200"
+                                    class="inline-flex w-full items-center justify-center rounded-full px-5 py-3.5 text-center text-sm font-bold transition-all"
+                                    :class="plan.isHighlighted ? 'btn-sheen bg-brand-600 text-white shadow-pill hover:-translate-y-0.5 hover:bg-brand-700' : 'bg-slate-900 text-white hover:bg-slate-800'"
                                 >
-                                    Elegir Plan Gratuito
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- PLAN 1: BÁSICO -->
-                        <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-surface-card p-6 shadow-sm transition-all hover:shadow-loom sm:p-7">
-                            <div>
-                                <div class="text-xs font-bold tracking-wider text-ink-muted uppercase">Eventos Íntimos</div>
-                                <h3 class="mt-1 text-xl font-bold text-ink-heading sm:text-2xl">Plan Básico</h3>
-                                <p class="mt-2 text-sm text-ink-muted">Para recepciones pequeñas, bautizos y reuniones familiares selectas.</p>
-                                <div class="my-6">
-                                    <div class="flex items-baseline gap-1">
-                                        <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight text-ink-heading sm:text-4xl">$799</span>
-                                        <span class="text-sm font-semibold text-ink-muted">MXN / evento</span>
-                                    </div>
-                                    <div class="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
-                                        Capacidad: Hasta 30 invitados
-                                    </div>
-                                </div>
-                                <div class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Acomodo de 30 invitados en mapa 2D interactivo.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Invitaciones con código QR individual.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Gestión de asistentes (RSVP en tiempo real).</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Registro y auditoría de asistencia en puerta por QR (quién llegó y quién no).</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-8 pt-4">
-                                <Link
-                                    :href="planActionHref"
-                                    class="inline-flex w-full items-center justify-center rounded-full bg-slate-100 px-5 py-3.5 text-sm font-bold text-ink-heading transition-all hover:bg-slate-200"
-                                >
-                                    Elegir Plan Básico
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- PLAN 2: INTERMEDIO -->
-                        <div class="relative -mt-0 flex flex-col justify-between rounded-3xl border-2 border-brand-600 bg-white p-6 shadow-loom-lg sm:p-7 xl:-mt-4">
-                            <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-4 py-1 text-xs font-bold tracking-wider whitespace-nowrap text-white uppercase shadow-sm">
-                                Más Elegido / Popular
-                            </div>
-                            <div>
-                                <div class="text-xs font-bold tracking-wider text-brand-600 uppercase">Bodas &amp; Aniversarios</div>
-                                <h3 class="mt-1 text-xl font-bold text-ink-heading sm:text-2xl">Plan Intermedio</h3>
-                                <p class="mt-2 text-sm text-ink-muted">La alternativa más completa para celebraciones medianas y bodas sociales.</p>
-                                <div class="my-6">
-                                    <div class="flex items-baseline gap-1">
-                                        <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight text-brand-600 sm:text-4xl">$1,499</span>
-                                        <span class="text-sm font-semibold text-ink-muted">MXN / evento</span>
-                                    </div>
-                                    <div class="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
-                                        Capacidad: De 0 a 60 invitados
-                                    </div>
-                                </div>
-                                <div class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span class="font-semibold text-ink-heading">Croquis 2D dinámico de acomodo completo.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Acceso e invitaciones QR dinámicas para cada pase.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-emerald-600">verified</span>
-                                        <span class="font-semibold text-emerald-800">10% de descuento en proveedores seleccionados.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">photo_camera</span>
-                                        <span>50% de descuento en almacenamiento de fotos opcional.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Exportación de reportes de asistencia y mesas en PDF.</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-8 pt-4">
-                                <Link
-                                    :href="planActionHref"
-                                    class="btn-sheen inline-flex w-full items-center justify-center rounded-full bg-brand-600 px-5 py-3.5 text-center text-sm font-bold text-white shadow-pill transition-all hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-lg active:translate-y-0"
-                                >
-                                    Comenzar con Plan Intermedio
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- PLAN 3: AVANZADO -->
-                        <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-surface-card p-6 shadow-sm transition-all hover:shadow-loom sm:p-7">
-                            <div>
-                                <div class="text-xs font-bold tracking-wider text-ink-muted uppercase">Grandes Galas</div>
-                                <h3 class="mt-1 text-xl font-bold text-ink-heading sm:text-2xl">Plan Avanzado</h3>
-                                <p class="mt-2 text-sm text-ink-muted">Para eventos multitudinarios con auditoría formal y bitácora legal.</p>
-                                <div class="my-6">
-                                    <div class="flex items-baseline gap-1">
-                                        <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight text-ink-heading sm:text-4xl">$2,499</span>
-                                        <span class="text-sm font-semibold text-ink-muted">MXN / evento</span>
-                                    </div>
-                                    <div class="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
-                                        Capacidad: De 0 a 100 invitados
-                                    </div>
-                                </div>
-                                <div class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">auto_awesome</span>
-                                        <span class="font-semibold text-ink-heading">Asistente inteligente de acomodo por prioridades.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">check_circle</span>
-                                        <span>Invitaciones premium y acreditación QR ultra-rápida.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-emerald-600">photo_library</span>
-                                        <span class="font-semibold text-emerald-800">Paquete de fotos INCLUIDO: hasta 200 fotos en la nube.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">verified</span>
-                                        <span>Red de proveedores exclusiva con condiciones preferenciales.</span>
-                                    </div>
-                                    <div class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600">shield</span>
-                                        <span>Folio auditable y bitácora legal certificada.</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-8 pt-4">
-                                <Link
-                                    :href="planActionHref"
-                                    class="inline-flex w-full items-center justify-center rounded-full bg-slate-900 px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-slate-800"
-                                >
-                                    Elegir Plan Avanzado
+                                    {{ plan.price ? `Elegir ${plan.name}` : 'Empezar gratis' }}
                                 </Link>
                             </div>
                         </div>
@@ -977,7 +854,7 @@ onBeforeUnmount(() => {
                             <span class="text-lg font-extrabold tracking-tight text-ink-heading">Gestor de Fiestas</span>
                         </div>
                         <p class="mt-4 max-w-sm text-sm leading-relaxed text-ink-muted">
-                            Plataforma SaaS para orquestación integral de eventos corporativos, banquetes y recepciones con auditoría en tiempo real y arquitectura de alta claridad.
+                            Plataforma SaaS para orquestación integral de eventos corporativos, banquetes y recepciones con invitados, croquis y presupuesto en un solo lugar.
                         </p>
                     </div>
 

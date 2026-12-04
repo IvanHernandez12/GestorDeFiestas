@@ -37,16 +37,7 @@ class AuthController extends Controller
         ]);
 
         $user = DB::transaction(function () use ($validated): User {
-            $freePlan = Plan::query()->firstOrCreate(
-                ['slug' => 'free'],
-                [
-                    'name' => 'Gratuito',
-                    'price' => 0,
-                    'max_events' => 1,
-                    'max_guests' => 50,
-                    'is_free' => true,
-                ],
-            );
+            $freePlan = Plan::free();
 
             return User::query()->create([
                 'plan_id' => $freePlan->id,
