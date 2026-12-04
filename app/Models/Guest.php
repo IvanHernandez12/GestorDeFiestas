@@ -26,7 +26,18 @@ class Guest extends Model
     public const STATUS_REJECTED = 'rejected';
 
     /** @var list<string> */
-    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'qr_token', 'invitation_status', 'table_id', 'seat_number', 'attended_at'];
+    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'qr_token', 'status', 'invitation_status', 'table_id', 'seat_number', 'attended_at'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Guest $guest): void {
+            if ($guest->isDirty('status')) {
+                $guest->invitation_status = $guest->status;
+            } elseif ($guest->isDirty('invitation_status')) {
+                $guest->status = $guest->invitation_status;
+            }
+        });
+    }
 
     /** @return list<string> */
     public static function statuses(): array

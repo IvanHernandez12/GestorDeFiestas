@@ -46,9 +46,20 @@ Route::get('/venues/search', [VenueController::class, 'search'])->name('venues.s
 Route::get('/public/guest/{qr_token}', [PublicGuestController::class, 'show'])
     ->whereUuid('qr_token')
     ->name('public.guests.show');
+Route::patch('/public/guest/{qr_token}/status', [PublicGuestController::class, 'updateStatus'])
+    ->whereUuid('qr_token')
+    ->middleware('throttle:30,1')
+    ->name('public.guests.status');
 Route::get('/public/categories/{public_uuid}', [PublicGuestController::class, 'showCategory'])
     ->whereUuid('public_uuid')
     ->name('public.categories.show');
+Route::get('/public/category/{public_uuid}', [PublicGuestController::class, 'showCategory'])
+    ->whereUuid('public_uuid')
+    ->name('public.category.show');
+Route::post('/public/category/{public_uuid}/register', [PublicGuestController::class, 'registerGuestInCategory'])
+    ->whereUuid('public_uuid')
+    ->middleware('throttle:10,1')
+    ->name('public.category.register');
 Route::post('/public/categories/{public_uuid}/responses', [PublicGuestController::class, 'respondToCategoryInvitation'])
     ->whereUuid('public_uuid')
     ->middleware('throttle:30,1')
