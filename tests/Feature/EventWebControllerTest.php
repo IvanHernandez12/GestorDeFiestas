@@ -15,14 +15,7 @@ class EventWebControllerTest extends TestCase
 
     public function test_created_custom_guest_categories_are_available_on_the_inertia_event_page(): void
     {
-        $plan = Plan::query()->create([
-            'name' => 'Gratuito',
-            'slug' => 'free',
-            'price' => 0,
-            'max_events' => 1,
-            'max_guests' => 50,
-            'is_free' => true,
-        ]);
+        $plan = Plan::free();
         $user = User::factory()->for($plan)->create();
         $venue = Venue::query()->create([
             'name' => 'Jardín de Prueba',
@@ -38,6 +31,7 @@ class EventWebControllerTest extends TestCase
             'name' => 'Evento de prueba de categorías',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
+            'date_confirmed' => true,
             'guest_count' => 10,
             'total_budget' => 40000,
             'venue_id' => $venue->id,

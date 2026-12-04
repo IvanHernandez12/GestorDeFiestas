@@ -3,42 +3,42 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Ivan Hernandez Hinojosa
+ * @autor Claude AI
  *
- * @creado 25/noviembre/2026
+ * @creado 02/diciembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 02/diciembre/2026
  *
- * @descripción Centraliza los límites de eventos e invitados definidos por el plan del usuario.
+ * @descripción Aplica los límites de creación de eventos e invitados.
  */
 
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\Plan;
 use App\Models\User;
 
 class PlanLimitService
 {
+    public function __construct(private EventLifecycle $lifecycle) {}
+
     /**
      * Devuelve el mensaje de error cuando el usuario no puede crear otro evento.
      */
     public function eventCreationError(User $user, int $requestedGuests): ?string
     {
-        $plan = $user->plan;
-        $isFree = $plan?->is_free ?? true;
-        $maxEvents = $plan?->max_events ?? ($isFree ? 1 : null);
-        $maxGuests = $plan?->max_guests ?? ($isFree ? 50 : null);
+        $activeEvent = $this->lifecycle->activeEventFor($user);
 
-        if ($maxEvents !== null && $user->events()->count() >= $maxEvents) {
-            return $isFree
-                ? 'Has alcanzado el límite de tu plan gratuito: solo puedes crear 1 evento.'
-                : "Tu plan permite crear {$maxEvents} eventos.";
+        if ($activeEvent !== null) {
+            $date = $this->lifecycle->nextCreationDate($activeEvent)->format('d/m/Y');
+
+            return "Ya tienes un evento en curso. Podrás crear uno nuevo a partir del {$date}.";
         }
 
-        if ($maxGuests !== null && $requestedGuests > $maxGuests) {
-            return $isFree
-                ? 'Has alcanzado el límite de tu plan gratuito: máximo 50 invitados por evento.'
-                : "Tu plan permite hasta {$maxGuests} invitados por evento.";
+        $maxGuests = Plan::free()->max_guests;
+
+        if ($requestedGuests > $maxGuests) {
+            return "Todo evento nuevo inicia en el Plan Gratuito: máximo {$maxGuests} invitados. Podrás ampliarlo después de crearlo.";
         }
 
         return null;
@@ -47,22 +47,12 @@ class PlanLimitService
     /**
      * Devuelve el mensaje de error cuando el evento ya no puede aceptar más invitados.
      */
-    public function guestCreationError(User $user, Event $event): ?string
+    public function guestCreationError(Event $event): ?string
     {
-        $plan = $user->plan;
-        $maxGuests = $plan?->max_guests ?? ($plan?->is_free ?? true ? 50 : null);
-        $permittedGuests = (int) $event->guest_count;
-
-        if ($maxGuests !== null) {
-            if ((int) $event->guest_count > $maxGuests) {
-                return 'El evento supera el número de invitados permitido por tu plan.';
-            }
-
-            $permittedGuests = min($permittedGuests, $maxGuests);
-        }
+        $permittedGuests = min((int) $event->guest_count, $event->effectivePlan()->max_guests);
 
         if ($event->guests()->count() >= $permittedGuests) {
-            return 'El evento ya alcanzó el número total de invitados registrados.';
+            return "El evento ya alcanzó el máximo de {$permittedGuests} invitados registrados.";
         }
 
         return null;

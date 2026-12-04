@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 26/noviembre/2026
- * @modificado 26/noviembre/2026
+ * @modificado 02/diciembre/2026
  * @descripción Permite responder la invitación grupal de una categoría y muestra el avance de respuestas.
  */
 
@@ -32,6 +32,7 @@ const eventDetails = computed(() => invitation.value?.event ?? null);
 const categoryDetails = computed(() => invitation.value?.category ?? null);
 const venueDetails = computed(() => invitation.value?.venue ?? null);
 const guests = computed(() => invitation.value?.guests ?? []);
+const isRsvpOpen = computed(() => eventDetails.value?.phase === 'planning');
 const statusCounts = computed(() => invitation.value?.status_counts ?? {});
 const statusLabels = computed(() => invitation.value?.status_labels ?? {});
 const confirmedPercent = computed(() => {
@@ -243,6 +244,11 @@ onMounted(loadInvitation);
                     <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{{ eventDetails.rules }}</p>
                 </div>
 
+                <p v-if="!isRsvpOpen" class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-semibold text-amber-900" role="status">
+                    <AppIcon name="lock" :size="17" class="shrink-0" />
+                    Las confirmaciones ya están cerradas para este evento.
+                </p>
+
                 <div v-if="responseSuccess" class="animate-pop-in flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800" role="status">
                     <AppIcon name="check" :size="17" class="shrink-0" />
                     {{ responseSuccess }}
@@ -272,7 +278,7 @@ onMounted(loadInvitation);
                             <tr>
                                 <th class="px-4 py-3 font-semibold">Invitado</th>
                                 <th class="px-4 py-3 font-semibold">Estatus</th>
-                                <th class="px-4 py-3 font-semibold">Respuesta</th>
+                                <th v-if="isRsvpOpen" class="px-4 py-3 font-semibold">Respuesta</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -281,7 +287,7 @@ onMounted(loadInvitation);
                                 <td class="px-4 py-3">
                                     <StatusBadge :status="guest.status ?? 'pending'" :label="statusLabels[guest.status] ?? guest.status_label" show-icon />
                                 </td>
-                                <td class="px-4 py-3">
+                                <td v-if="isRsvpOpen" class="px-4 py-3">
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" :disabled="respondingGuestId !== null" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-all duration-200 hover:bg-emerald-700 active:scale-[.97] disabled:cursor-not-allowed disabled:bg-slate-300" @click="respond(guest, 'confirmed')">
                                             <LoadingSpinner v-if="respondingGuestId === guest.id" :size="12" label="Confirmando" />
@@ -296,7 +302,7 @@ onMounted(loadInvitation);
                                 </td>
                             </tr>
                             <tr v-if="!filteredGuests.length">
-                                <td colspan="3" class="px-4 py-10 text-center text-slate-500">{{ guests.length ? 'No hay invitados que coincidan con los filtros.' : 'Esta categoría aún no tiene invitados registrados.' }}</td>
+                                <td :colspan="isRsvpOpen ? 3 : 2" class="px-4 py-10 text-center text-slate-500">{{ guests.length ? 'No hay invitados que coincidan con los filtros.' : 'Esta categoría aún no tiene invitados registrados.' }}</td>
                             </tr>
                         </tbody>
                     </table>

@@ -3,18 +3,19 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Ivan Hernandez Hinojosa
+ * @autor Claude AI
  *
- * @creado 13/noviembre/2026
+ * @creado 02/diciembre/2026
  *
- * @modificado 26/noviembre/2026
+ * @modificado 02/diciembre/2026
  *
- * @descripción Distribuye invitados por categoría en mesas de hasta ocho lugares.
+ * @descripción Distribuye invitados en mesas y amplía el acomodo sin destruirlo.
  */
 
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\GuestCategory;
 use App\Models\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,14 @@ use InvalidArgumentException;
 
 class TableDistributionService
 {
+    public const GENERAL_CATEGORY = 'Categoría General';
+
+    private const TABLE_CAPACITY = 8;
+
+    public function __construct(private FloorPlanService $floorPlan) {}
+
     /**
-     * Crea mesas según la cantidad de invitados y el orden de prioridad de categorías.
+     * Crea desde cero las mesas de un evento nuevo, ordenadas por prioridad.
      *
      * @return Collection<int, Table>
      */
@@ -32,11 +39,11 @@ class TableDistributionService
     {
         return DB::transaction(function () use ($event): Collection {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+
             $event->guests()->update(['table_id' => null, 'seat_number' => null]);
             $event->tables()->delete();
 
             $tables = new Collection;
-            $tableNumber = 1;
             $categories = $event->guestCategories()
                 ->orderBy('priority')
                 ->orderBy('id')
@@ -50,37 +57,148 @@ class TableDistributionService
             $remainingGuestCount = $event->guest_count - $assignedGuestCount;
 
             if ($remainingGuestCount > 0) {
-                $generalCategory = $event->guestCategories()->firstOrNew(['name' => 'Categoría General']);
-
-                if (! $generalCategory->public_uuid) {
-                    $generalCategory->public_uuid = (string) Str::uuid();
-                }
-
+                $generalCategory = $this->generalCategory($event);
                 $generalCategory->fill([
                     'guest_count' => $remainingGuestCount,
                     'priority' => ((int) $categories->max('priority')) + 1,
                 ]);
                 $generalCategory->save();
+
                 $categories->push($generalCategory);
             }
 
             foreach ($categories as $category) {
-                $remainingGuests = $category->guest_count;
-
-                while ($remainingGuests > 0) {
-                    $tableCapacity = min(8, $remainingGuests);
-                    $tables->push($event->tables()->create([
-                        'guest_category_id' => $category->id,
-                        'table_number' => $tableNumber,
-                        'capacity' => $tableCapacity,
-                    ]));
-
-                    $remainingGuests -= $tableCapacity;
-                    $tableNumber++;
+                foreach ($this->addTables($event, $category, $category->guest_count) as $table) {
+                    $tables->push($table);
                 }
             }
 
-            return $tables;
+            $this->floorPlan->arrange($event);
+
+            return $tables->map->refresh();
         });
+    }
+
+    /**
+     * Cambia el total de invitados ajustando la categoría general. Solo agrega mesas:
+     * las existentes y sus asientos se conservan.
+     */
+    public function resize(Event $event, int $guestCount): void
+    {
+        DB::transaction(function () use ($event, $guestCount): void {
+            $general = $this->generalCategory($event);
+            $others = (int) $event->guestCategories()
+                ->where('name', '!=', self::GENERAL_CATEGORY)
+                ->sum('guest_count');
+            $generalCount = $guestCount - $others;
+            $registeredInGeneral = $general->exists ? $general->guests()->count() : 0;
+
+            if ($generalCount < $registeredInGeneral) {
+                throw new InvalidArgumentException('El total de invitados no puede ser menor que los lugares ya ocupados o reservados por categoría.');
+            }
+
+            $previousCount = $general->exists ? (int) $general->guest_count : 0;
+            $generalSeats = $general->exists ? (int) $general->tables()->sum('capacity') : 0;
+
+            if ($generalCount > 0 || $general->exists) {
+                $general->guest_count = $generalCount;
+                $general->priority ??= ((int) $event->guestCategories()->max('priority')) + 1;
+                $general->save();
+            }
+
+            // Tras reducir y volver a ampliar, las sillas que sobraron se reutilizan.
+            $missingSeats = min($generalCount - $previousCount, $generalCount - $generalSeats);
+
+            if ($missingSeats > 0) {
+                $this->addTables($event, $general, $missingSeats);
+                $this->floorPlan->arrange($event);
+            }
+
+            $event->update(['guest_count' => $guestCount]);
+        });
+    }
+
+    /**
+     * Lugares que todavía pueden pasar a una categoría nueva: los sin asignar
+     * más los de la categoría general que nadie ocupa.
+     */
+    public function freeQuota(Event $event): int
+    {
+        $assigned = (int) $event->guestCategories()->sum('guest_count');
+        $general = $this->generalCategory($event);
+        $generalFree = $general->exists ? max(0, (int) $general->guest_count - $general->guests()->count()) : 0;
+
+        return max(0, (int) $event->guest_count - $assigned) + $generalFree;
+    }
+
+    /**
+     * Entrega cupo y mesas a una categoría recién creada sin cambiar el total del evento.
+     * Primero usa lugares sin asignar y el resto sale de la categoría general.
+     */
+    public function allocate(Event $event, GuestCategory $category): void
+    {
+        DB::transaction(function () use ($event, $category): void {
+            $quota = (int) $category->guest_count;
+            $unassigned = max(0, (int) $event->guest_count - (int) $event->guestCategories()->whereKeyNot($category->id)->sum('guest_count'));
+            $fromGeneral = max(0, $quota - $unassigned);
+            $general = $this->generalCategory($event);
+            $remaining = $quota;
+
+            if ($general->exists && $fromGeneral > 0) {
+                $general->update(['guest_count' => (int) $general->guest_count - $fromGeneral]);
+                $emptyTables = $general->tables()->whereDoesntHave('guests')->orderByDesc('table_number')->get();
+
+                foreach ($emptyTables as $table) {
+                    if ($remaining === 0) {
+                        break;
+                    }
+
+                    if ($table->capacity <= $remaining) {
+                        $table->update(['guest_category_id' => $category->id]);
+                        $remaining -= $table->capacity;
+
+                        continue;
+                    }
+
+                    $table->update(['capacity' => $table->capacity - $remaining]);
+
+                    break;
+                }
+            }
+
+            if ($remaining > 0) {
+                $this->addTables($event, $category, $remaining);
+                $this->floorPlan->arrange($event);
+            }
+        });
+    }
+
+    private function generalCategory(Event $event): GuestCategory
+    {
+        $category = $event->guestCategories()->firstOrNew(['name' => self::GENERAL_CATEGORY]);
+        $category->public_uuid ??= (string) Str::uuid();
+
+        return $category;
+    }
+
+    /**
+     * @return list<Table>
+     */
+    private function addTables(Event $event, GuestCategory $category, int $guests): array
+    {
+        $tables = [];
+        $tableNumber = (int) ($event->tables()->max('table_number') ?? 0) + 1;
+
+        while ($guests > 0) {
+            $capacity = min(self::TABLE_CAPACITY, $guests);
+            $tables[] = $event->tables()->create([
+                'guest_category_id' => $category->id,
+                'table_number' => $tableNumber++,
+                'capacity' => $capacity,
+            ]);
+            $guests -= $capacity;
+        }
+
+        return $tables;
     }
 }

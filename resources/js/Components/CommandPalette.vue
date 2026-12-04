@@ -1,8 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import AppIcon from './AppIcon.vue';
 
+const page = usePage();
 const isOpen = ref(false);
 const query = ref('');
 const selectedIndex = ref(0);
@@ -17,14 +18,29 @@ const actions = [
     { label: 'Cerrar sesión', description: 'Salir de tu cuenta', action: () => router.post('/logout'), icon: 'logout', group: 'Cuenta', keywords: 'salir logout' },
 ];
 
+const availableActions = computed(() => {
+    const event = page.props.activeEvent;
+    const role = page.props.auth?.user?.role;
+    const roleActions = {
+        superadmin: [{ label: 'Usuarios y proveedores', description: 'Administrar cuentas', href: '/admin/users', icon: 'users', group: 'Navegar', keywords: 'admin superadministrador proveedores' }],
+        provider: [{ label: 'Mi ficha', description: 'Editar mis datos de proveedor', href: '/provider/profile', icon: 'building', group: 'Navegar', keywords: 'proveedor perfil precio' }],
+    };
+    const organizerPaths = ['/events', '/events/create', '/plans'];
+    const allowed = [...(roleActions[role] ?? []), ...actions.filter((action) => role !== 'provider' || !organizerPaths.includes(action.href))];
+
+    return allowed.map((action) => (event && action.href === '/events/create'
+        ? { ...action, label: 'Mi evento en curso', description: event.name, href: `/events/${event.id}`, icon: 'ticket', keywords: 'actual evento' }
+        : action));
+});
+
 const filteredActions = computed(() => {
     const normalized = query.value.trim().toLowerCase();
 
     if (!normalized) {
-        return actions;
+        return availableActions.value;
     }
 
-    return actions.filter((action) => `${action.label} ${action.description} ${action.keywords}`
+    return availableActions.value.filter((action) => `${action.label} ${action.description} ${action.keywords}`
         .toLowerCase()
         .includes(normalized));
 });

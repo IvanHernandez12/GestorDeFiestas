@@ -14,12 +14,14 @@
 
 use App\Models\Event;
 use App\Models\Guest;
+use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 test('creates a table with default values for an event owned by the user', function (): void {
     $user = User::factory()->create();
     $event = Event::query()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'user_id' => $user->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
@@ -51,6 +53,7 @@ test('creates a table with default values for an event owned by the user', funct
 test('creates a table with the requested shape dimensions capacity and position', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -89,6 +92,7 @@ test('creates a table with the requested shape dimensions capacity and position'
 test('assigns the next table number after an existing one', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -112,6 +116,7 @@ test('assigns the next table number after an existing one', function (): void {
 test('rejects invalid table values', function (array $payload, string $field): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -136,6 +141,7 @@ test('rejects invalid table values', function (array $payload, string $field): v
 test('updates the shape dimensions capacity and position of an owned table', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -177,6 +183,7 @@ test('updates the shape dimensions capacity and position of an owned table', fun
 test('deletes only the requested table of an owned event', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -206,6 +213,7 @@ test('prevents a user from adding a table to another users event', function (): 
     $owner = User::factory()->create();
     $anotherUser = User::factory()->create();
     $event = $owner->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento privado',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -225,6 +233,7 @@ test('prevents a user from updating another users table', function (): void {
     $owner = User::factory()->create();
     $anotherUser = User::factory()->create();
     $event = $owner->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento privado',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -255,6 +264,7 @@ test('prevents a user from deleting another users table', function (): void {
     $owner = User::factory()->create();
     $anotherUser = User::factory()->create();
     $event = $owner->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento privado',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -291,6 +301,7 @@ function createGuestForTableCleanup(Event $event, string $name): Guest
 test('releases seats beyond the new capacity when a table is reduced', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -327,6 +338,7 @@ test('releases seats beyond the new capacity when a table is reduced', function 
 test('releases all seats when a table is deleted', function (): void {
     $user = User::factory()->create();
     $event = $user->events()->create([
+        'plan_id' => Plan::fromCatalog('advanced')->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
         'event_date' => '2027-05-10',

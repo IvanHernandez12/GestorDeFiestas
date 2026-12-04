@@ -7,13 +7,14 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Gestiona registro, inicio y cierre de sesion para la API.
  */
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\EnsureUserRole;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -37,16 +38,7 @@ class AuthController extends Controller
         ]);
 
         $user = DB::transaction(function () use ($validated): User {
-            $freePlan = Plan::query()->firstOrCreate(
-                ['slug' => 'free'],
-                [
-                    'name' => 'Gratuito',
-                    'price' => 0,
-                    'max_events' => 1,
-                    'max_guests' => 50,
-                    'is_free' => true,
-                ],
-            );
+            $freePlan = Plan::free();
 
             return User::query()->create([
                 'plan_id' => $freePlan->id,
@@ -76,6 +68,10 @@ class AuthController extends Controller
 
         if ($user === null || ! Hash::check($validated['password'], $user->password)) {
             return response()->json(['message' => 'Las credenciales no son válidas.'], 401);
+        }
+
+        if (! $user->is_active) {
+            return response()->json(['message' => EnsureUserRole::INACTIVE_MESSAGE], 403);
         }
 
         return response()->json([

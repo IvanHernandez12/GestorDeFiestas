@@ -3,314 +3,120 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Ivan Hernandez Hinojosa
+ * @autor Claude AI
  *
- * @creado 13/noviembre/2026
+ * @creado 02/diciembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 02/diciembre/2026
  *
- * @descripción Verifica los límites de eventos e invitados de los planes.
+ * @descripción Verifica los límites de creación de eventos y el catálogo de planes.
  */
 
 use App\Models\Event;
 use App\Models\Plan;
 use App\Models\User;
-use App\Models\Venue;
 use Database\Seeders\PlanSeeder;
 use Illuminate\Support\Str;
 
-test('seeded plans define the expected event and guest limits', function (): void {
+/**
+ * @return array<string, mixed>
+ */
+function newEventPayload(array $overrides = []): array
+{
+    return [
+        'name' => 'Evento nuevo',
+        'category' => 'Boda',
+        'event_date' => '2027-03-10',
+        'date_confirmed' => true,
+        'guest_count' => 10,
+        ...$overrides,
+    ];
+}
+
+function eventDated(User $user, string $date): Event
+{
+    return $user->events()->create([
+        'name' => 'Evento previo',
+        'category' => 'Boda',
+        'event_date' => $date,
+        'guest_count' => 10,
+        'total_budget' => 0,
+        'public_uuid' => (string) Str::uuid(),
+        'date_confirmed_at' => now(),
+    ]);
+}
+
+test('seeds the four plans of the business catalog and can run twice', function (): void {
+    $this->seed(PlanSeeder::class);
     $this->seed(PlanSeeder::class);
 
-    expect([
-        'free' => Plan::query()->where('slug', 'free')->firstOrFail()->only('max_events', 'max_guests'),
-        'basic' => Plan::query()->where('slug', 'basic')->firstOrFail()->only('max_events', 'max_guests'),
-        'premium' => Plan::query()->where('slug', 'premium')->firstOrFail()->only('max_events', 'max_guests'),
-    ])->toMatchArray([
-        'free' => ['max_events' => 1, 'max_guests' => 50],
-        'basic' => ['max_events' => 5, 'max_guests' => 200],
-        'premium' => ['max_events' => null, 'max_guests' => 1000],
-    ]);
+    expect(Plan::query()->orderBy('price')->get()->map(fn (Plan $plan): array => [$plan->slug, (int) $plan->price, $plan->max_guests])->all())
+        ->toBe([['free', 0, 10], ['basic', 100, 50], ['intermediate', 250, 100], ['advanced', 499, 250]]);
 });
 
-test('forbids a free user who already has one event with status 403', function (): void {
-    $plan = Plan::query()->create([
-        'name' => 'Gratuito',
-        'slug' => 'free',
-        'price' => 0,
-        'max_events' => 1,
-        'max_guests' => 50,
-        'is_free' => true,
-    ]);
-    $user = User::factory()->for($plan)->create();
-
-    Event::query()->create([
-        'user_id' => $user->id,
-        'name' => 'Evento existente',
-        'category' => 'Boda',
-        'event_date' => now()->toDateString(),
-        'guest_count' => 25,
-        'total_budget' => 10000,
-        'public_uuid' => (string) Str::uuid(),
-    ]);
+test('creates a free event with ten guests without venue or budget', function (): void {
+    $user = User::factory()->create();
 
     $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', ['guest_count' => 25])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'Has alcanzado el límite de tu plan gratuito: solo puedes crear 1 evento.');
+        ->postJson('/api/events', newEventPayload())
+        ->assertCreated()
+        ->assertJsonPath('plan.slug', 'free')
+        ->assertJsonPath('phase', 'planning')
+        ->assertJsonMissingPath('tables');
 
-    $this->assertDatabaseCount('events', 1);
+    expect($user->events()->firstOrFail()->date_confirmed_at)->not->toBeNull();
 });
 
-test('forbids a free user who requests more than 50 guests with status 403', function (): void {
-    $plan = Plan::query()->create([
-        'name' => 'Gratuito',
-        'slug' => 'free',
-        'price' => 0,
-        'max_events' => 1,
-        'max_guests' => 50,
-        'is_free' => true,
-    ]);
-    $user = User::factory()->for($plan)->create();
+test('forbids more than ten guests on a new event', function (): void {
+    $user = User::factory()->create();
 
     $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', ['guest_count' => 51])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'Has alcanzado el límite de tu plan gratuito: máximo 50 invitados por evento.');
+        ->postJson('/api/events', newEventPayload(['guest_count' => 11]))
+        ->assertForbidden();
 
     $this->assertDatabaseCount('events', 0);
 });
 
-test('allows a free user to request exactly 50 guests', function (): void {
-    $plan = Plan::query()->create([
-        'name' => 'Gratuito',
-        'slug' => 'free',
-        'price' => 0,
-        'max_events' => 1,
-        'max_guests' => 50,
-        'is_free' => true,
-    ]);
-    $user = User::factory()->for($plan)->create();
-    $venue = Venue::query()->create([
-        'name' => 'Salón de Prueba',
-        'address' => 'Toluca, Estado de México',
-        'lat' => 19.2826,
-        'lng' => -99.6557,
-        'capacity' => 100,
-        'min_price' => 7000,
-        'max_price' => 25000,
-    ]);
+test('requires the date confirmation and a date within six months', function (array $overrides, string $field): void {
+    $this->actingAs(User::factory()->create(), 'sanctum')
+        ->postJson('/api/events', newEventPayload($overrides))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($field);
+})->with([
+    'unconfirmed' => [['date_confirmed' => false], 'date_confirmed'],
+    'one day after six months' => [['event_date' => '2027-06-03'], 'event_date'],
+]);
 
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', [
-            'name' => 'Evento de 50 invitados',
-            'category' => 'Cumpleaños',
-            'event_date' => '2027-05-10',
-            'guest_count' => 50,
-            'total_budget' => 30000,
-            'venue_id' => $venue->id,
-        ])
-        ->assertCreated()
-        ->assertJsonPath('guest_count', 50);
-
-    $this->assertDatabaseCount('events', 1);
+test('accepts a date exactly six months ahead', function (): void {
+    $this->actingAs(User::factory()->create(), 'sanctum')
+        ->postJson('/api/events', newEventPayload(['event_date' => '2027-06-02']))
+        ->assertCreated();
 });
 
-test('does not apply free plan limits to a paid user', function (): void {
-    $plan = Plan::query()->create([
-        'name' => 'Profesional',
-        'slug' => 'professional',
-        'price' => 999,
-        'max_events' => null,
-        'max_guests' => null,
-        'is_free' => false,
-    ]);
-    $user = User::factory()->for($plan)->create();
-    $venue = Venue::query()->create([
-        'name' => 'Salón de Prueba',
-        'address' => 'Toluca, Estado de México',
-        'lat' => 19.2826,
-        'lng' => -99.6557,
-        'capacity' => 400,
-        'min_price' => 50000,
-        'max_price' => 200000,
-    ]);
-
-    Event::query()->create([
-        'user_id' => $user->id,
-        'name' => 'Evento existente',
-        'category' => 'Boda',
-        'event_date' => now()->toDateString(),
-        'guest_count' => 50,
-        'total_budget' => 10000,
-        'public_uuid' => (string) Str::uuid(),
-    ]);
-    Event::query()->create([
-        'user_id' => $user->id,
-        'name' => 'Segundo evento',
-        'category' => 'Cumpleaños',
-        'event_date' => now()->toDateString(),
-        'guest_count' => 80,
-        'total_budget' => 20000,
-        'public_uuid' => (string) Str::uuid(),
-    ]);
+test('blocks a second event until two days after the active one', function (string $date, int $status): void {
+    $user = User::factory()->create();
+    eventDated($user, $date);
 
     $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', [
-            'name' => 'Evento de pago',
-            'category' => 'Boda',
-            'event_date' => '2027-05-10',
-            'guest_count' => 100,
-            'total_budget' => 80000,
-            'venue_id' => $venue->id,
-        ])
-        ->assertCreated();
+        ->postJson('/api/events', newEventPayload())
+        ->assertStatus($status);
+})->with([
+    'planning' => ['2026-12-20', 403],
+    'event day' => ['2026-12-02', 403],
+    'day after' => ['2026-12-01', 403],
+    'second day after' => ['2026-11-30', 201],
+]);
 
-    $this->assertDatabaseCount('events', 3);
+test('lets support cancel an event so the user can create another', function (): void {
+    $user = User::factory()->create();
+    $event = eventDated($user, '2027-02-01');
+
+    $this->artisan('events:cancel', ['event' => $event->id])->assertSuccessful();
+
+    $this->actingAs($user, 'sanctum')->postJson('/api/events', newEventPayload())->assertCreated();
+    $this->assertDatabaseCount('events', 2);
 });
 
 test('returns unauthorized when creating an event without a token', function (): void {
-    $this->postJson('/api/events', ['guest_count' => 20])->assertUnauthorized();
-});
-
-function createPlanLimitVenue(int $capacity = 300, float $minimumPrice = 5000): Venue
-{
-    return Venue::query()->create([
-        'name' => 'Salón de Prueba '.$capacity,
-        'address' => 'Toluca, Estado de México',
-        'lat' => 19.2826,
-        'lng' => -99.6557,
-        'capacity' => $capacity,
-        'min_price' => $minimumPrice,
-        'max_price' => $minimumPrice * 4,
-    ]);
-}
-
-function createPlanFixture(string $name, string $slug, int $price, ?int $maxEvents, ?int $maxGuests, bool $isFree): Plan
-{
-    return Plan::query()->create([
-        'name' => $name,
-        'slug' => $slug,
-        'price' => $price,
-        'max_events' => $maxEvents,
-        'max_guests' => $maxGuests,
-        'is_free' => $isFree,
-    ]);
-}
-
-function createExistingEvent(User $user, int $index): void
-{
-    Event::query()->create([
-        'user_id' => $user->id,
-        'name' => "Evento existente {$index}",
-        'category' => 'Boda',
-        'event_date' => now()->addDays(30)->toDateString(),
-        'guest_count' => 20,
-        'total_budget' => 10000,
-        'public_uuid' => (string) Str::uuid(),
-    ]);
-}
-
-test('forbids a basic user after five total events', function (): void {
-    $plan = createPlanFixture('Básico', 'basic', 299, 5, 200, false);
-    $user = User::factory()->for($plan)->create();
-
-    foreach (range(1, 5) as $index) {
-        createExistingEvent($user, $index);
-    }
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', ['guest_count' => 20])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'Tu plan permite crear 5 eventos.');
-
-    $this->assertDatabaseCount('events', 5);
-});
-
-test('allows a basic user to create exactly five total events', function (): void {
-    $plan = createPlanFixture('Básico', 'basic', 299, 5, 200, false);
-    $user = User::factory()->for($plan)->create();
-    $venue = createPlanLimitVenue();
-
-    foreach (range(1, 4) as $index) {
-        createExistingEvent($user, $index);
-    }
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', [
-            'name' => 'Quinto evento',
-            'category' => 'Boda',
-            'event_date' => '2027-05-10',
-            'guest_count' => 100,
-            'total_budget' => 80000,
-            'venue_id' => $venue->id,
-        ])
-        ->assertCreated();
-
-    $this->assertDatabaseCount('events', 5);
-});
-
-test('forbids a basic user who requests more than 200 guests', function (): void {
-    $plan = createPlanFixture('Básico', 'basic', 299, 5, 200, false);
-    $user = User::factory()->for($plan)->create();
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', ['guest_count' => 201])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'Tu plan permite hasta 200 invitados por evento.');
-
-    $this->assertDatabaseCount('events', 0);
-});
-
-test('allows a basic user who requests exactly 200 guests', function (): void {
-    $plan = createPlanFixture('Básico', 'basic', 299, 5, 200, false);
-    $user = User::factory()->for($plan)->create();
-    $venue = createPlanLimitVenue();
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', [
-            'name' => 'Evento de 200 invitados',
-            'category' => 'Boda',
-            'event_date' => '2027-05-10',
-            'guest_count' => 200,
-            'total_budget' => 80000,
-            'venue_id' => $venue->id,
-        ])
-        ->assertCreated()
-        ->assertJsonPath('guest_count', 200);
-});
-
-test('allows a premium user beyond the basic event limit', function (): void {
-    $plan = createPlanFixture('Premium', 'premium', 699, null, 1000, false);
-    $user = User::factory()->for($plan)->create();
-    $venue = createPlanLimitVenue(1200, 10000);
-
-    foreach (range(1, 5) as $index) {
-        createExistingEvent($user, $index);
-    }
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', [
-            'name' => 'Sexto evento premium',
-            'category' => 'Boda',
-            'event_date' => '2027-05-10',
-            'guest_count' => 500,
-            'total_budget' => 200000,
-            'venue_id' => $venue->id,
-        ])
-        ->assertCreated();
-
-    $this->assertDatabaseCount('events', 6);
-});
-
-test('forbids a premium user who requests more than 1000 guests', function (): void {
-    $plan = createPlanFixture('Premium', 'premium', 699, null, 1000, false);
-    $user = User::factory()->for($plan)->create();
-
-    $this->actingAs($user, 'sanctum')
-        ->postJson('/api/events', ['guest_count' => 1001])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'Tu plan permite hasta 1000 invitados por evento.');
-
-    $this->assertDatabaseCount('events', 0);
+    $this->postJson('/api/events', ['guest_count' => 5])->assertUnauthorized();
 });

@@ -2,12 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Event;
 use App\Models\Package;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\BudgetService;
+use App\Services\EventActivityLogger;
+use App\Services\EventLifecycle;
+use App\Services\PlanUpgradeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +25,7 @@ class PaymentSimulationController extends Controller
     /**
      * Presenta el pago de prueba para un paquete o plan.
      */
-    public function show(Request $request): Response
+    public function show(Request $request, EventLifecycle $lifecycle, PlanUpgradeService $upgrades): Response|RedirectResponse
     {
         abort_unless(config('services.payments.simulation'), 404);
 
@@ -42,6 +48,7 @@ class PaymentSimulationController extends Controller
                 ->whereKey($validated['id'])
                 ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
                 ->firstOrFail();
+            Gate::authorize('managePackages', $purchase->event);
 
             return Inertia::render('Payments/SimulatePayment', [
                 'type' => 'package',
@@ -54,13 +61,21 @@ class PaymentSimulationController extends Controller
         }
 
         $plan = Plan::query()->whereKey($validated['id'])->where('is_free', false)->firstOrFail();
+        $event = $lifecycle->activeEventFor($user);
+        $error = $event === null ? 'Crea un evento antes de ampliar su plan.' : $upgrades->upgradeError($event, $plan);
+
+        if ($error !== null) {
+            return to_route('plans.index')->withErrors(['subscribe' => $error]);
+        }
+
+        $request->session()->put('payment_simulation_intent', [...$intent, 'event_id' => $event->id]);
 
         return Inertia::render('Payments/SimulatePayment', [
             'type' => 'plan',
             'id' => $plan->id,
             'token' => $intent['token'],
-            'title' => 'Plan '.$plan->name,
-            'referenceAmount' => (float) $plan->price,
+            'title' => "Plan {$plan->name} · {$event->name}",
+            'referenceAmount' => $upgrades->amountDue($event, $plan),
             'chargeAmount' => 1.00,
         ]);
     }
@@ -68,7 +83,7 @@ class PaymentSimulationController extends Controller
     /**
      * Confirma la compra de prueba y actualiza el recurso correspondiente.
      */
-    public function confirm(Request $request): RedirectResponse
+    public function confirm(Request $request, PlanUpgradeService $upgrades, EventActivityLogger $logger, BudgetService $budget): RedirectResponse
     {
         abort_unless(config('services.payments.simulation'), 404);
 
@@ -94,38 +109,40 @@ class PaymentSimulationController extends Controller
 
         $request->session()->forget('payment_simulation_intent');
 
-        DB::transaction(function () use ($validated, $user): void {
-            if ($validated['type'] === 'package') {
-                $purchase = Package::query()
-                    ->whereKey($validated['id'])
-                    ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if ($purchase->is_paid) {
-                    throw ValidationException::withMessages([
-                        'id' => 'Este paquete ya fue pagado.',
-                    ]);
-                }
-
-                $purchase->update(['is_paid' => true]);
-
-                return;
-            }
-
+        if ($validated['type'] === 'plan') {
             $plan = Plan::query()->whereKey($validated['id'])->where('is_free', false)->firstOrFail();
-            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $currentPlan = $lockedUser->plan;
+            $event = $user->events()->findOrFail((int) ($intent['event_id'] ?? 0));
+            $upgrades->upgrade($user, $event, $plan);
 
-            if ($currentPlan !== null
-                && ! $currentPlan->is_free
-                && (float) $currentPlan->price >= (float) $plan->price) {
+            return to_route('web.events.show', ['eventId' => $event->id])->with('status', 'Plan actualizado.');
+        }
+
+        DB::transaction(function () use ($validated, $user, $logger, $budget): void {
+            $purchase = Package::query()
+                ->whereKey($validated['id'])
+                ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::authorize('managePackages', $purchase->event);
+
+            if ($purchase->is_paid) {
                 throw ValidationException::withMessages([
-                    'id' => 'No es posible cambiar a un plan de menor o igual precio.',
+                    'id' => 'Este paquete ya fue pagado.',
                 ]);
             }
 
-            $lockedUser->update(['plan_id' => $plan->id]);
+            $event = Event::query()->whereKey($purchase->event_id)->lockForUpdate()->firstOrFail();
+
+            // Dos pagos iniciados antes de cobrar el primero no deben exceder el presupuesto.
+            if ($event->packages()->where('is_paid', true)->exists()
+                && (float) $purchase->estimated_price > $budget->calculateAvailableBudget($event)) {
+                throw ValidationException::withMessages([
+                    'id' => 'Este paquete supera el presupuesto disponible.',
+                ]);
+            }
+
+            $purchase->update(['is_paid' => true]);
+            $logger->log($purchase->event, 'package_paid', "Pago de prueba confirmado del paquete {$purchase->name}.", $user);
         });
 
         return to_route('web.events.index')->with('status', 'Pago de prueba confirmado.');

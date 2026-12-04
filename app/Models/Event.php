@@ -17,11 +17,56 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class Event extends Model
 {
     /** @var list<string> */
-    protected $fillable = ['user_id', 'venue_id', 'name', 'category', 'event_date', 'guest_count', 'total_budget', 'rules', 'public_uuid'];
+    protected $fillable = ['user_id', 'venue_id', 'name', 'category', 'event_date', 'guest_count', 'total_budget', 'rules', 'public_uuid', 'plan_id', 'date_confirmed_at', 'cancelled_at'];
+
+    /**
+     * Una fecha confirmada es irreversible.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (Event $event): void {
+            if ($event->getOriginal('date_confirmed_at') !== null && $event->isDirty('event_date')) {
+                throw new LogicException('La fecha de un evento confirmado no puede modificarse.');
+            }
+        });
+    }
+
+    /**
+     * Plan del evento; los eventos sin plan operan como Gratuitos.
+     */
+    public function effectivePlan(): Plan
+    {
+        return $this->plan ?? Plan::free();
+    }
+
+    /** @return BelongsTo<Plan, $this> */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /** @return HasMany<PlanPurchase, $this> */
+    public function planPurchases(): HasMany
+    {
+        return $this->hasMany(PlanPurchase::class);
+    }
+
+    /** @return HasMany<EventPhoto, $this> */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(EventPhoto::class);
+    }
+
+    /** @return HasMany<EventActivity, $this> */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(EventActivity::class);
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
@@ -72,6 +117,8 @@ class Event extends Model
             'event_date' => 'date',
             'guest_count' => 'integer',
             'total_budget' => 'decimal:2',
+            'date_confirmed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 }

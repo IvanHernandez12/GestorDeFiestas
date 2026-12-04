@@ -7,14 +7,16 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Define rutas de autenticación y acceso a la API.
  */
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventInsightController;
 use App\Http\Controllers\EventPackageController;
+use App\Http\Controllers\EventPhotoController;
 use App\Http\Controllers\GuestCategoryController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\PaymentController;
@@ -37,7 +39,7 @@ Route::post('/register', [AuthController::class, 'register'])
 Route::post('/payments/webhook', [PaymentController::class, 'webhook'])
     ->name('payments.webhook');
 Route::post('/payments/create-preference', [PaymentController::class, 'createPreference'])
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('payments.create-preference');
 
 Route::get('/venues/search', [VenueController::class, 'search'])->name('venues.search');
@@ -54,41 +56,57 @@ Route::post('/public/categories/{public_uuid}/responses', [PublicGuestController
 Route::get('/public/events/{public_uuid}', [PublicGuestController::class, 'showEvent'])
     ->whereUuid('public_uuid')
     ->name('public.events.show');
-Route::get('/events', [EventController::class, 'index'])->middleware('auth:sanctum')->name('events.index');
+Route::get('/events', [EventController::class, 'index'])->middleware(['auth:sanctum', 'role:organizer,superadmin'])->name('events.index');
 Route::post('/events', [EventController::class, 'store'])
-    ->middleware(['auth:sanctum', 'check.plan.limits'])
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin', 'check.plan.limits'])
     ->name('events.store');
-Route::middleware('auth:sanctum')->group(function (): void {
-    Route::get('/events/{eventId}/guests', [GuestController::class, 'index'])
-        ->whereNumber('eventId')
-        ->name('events.guests.index');
-    Route::post('/events/{eventId}/guests', [GuestController::class, 'store'])
-        ->whereNumber('eventId')
-        ->name('events.guests.store');
-    Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])
-        ->whereNumber('eventId')
-        ->name('events.categories.store');
-});
+Route::get('/events/{eventId}/guests', [GuestController::class, 'index'])
+    ->whereNumber('eventId')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.guests.index');
+Route::post('/events/{eventId}/guests', [GuestController::class, 'store'])
+    ->whereNumber('eventId')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.guests.store');
+Route::patch('/events/{eventId}/guests/{guestId}', [GuestController::class, 'update'])
+    ->whereNumber(['eventId', 'guestId'])
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.guests.update');
+Route::delete('/events/{eventId}/guests/{guestId}', [GuestController::class, 'destroy'])
+    ->whereNumber(['eventId', 'guestId'])
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.guests.destroy');
 Route::patch('/events/{eventId}/guests/{guestId}/seat', [GuestController::class, 'assignSeat'])
     ->whereNumber(['eventId', 'guestId'])
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('events.guests.seat');
 Route::post('/events/{eventId}/guests/{guestId}/invitation', [GuestController::class, 'sendInvitation'])
     ->whereNumber(['eventId', 'guestId'])
-    ->middleware(['auth:sanctum', 'throttle:6,1'])
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin', 'throttle:6,1'])
     ->name('events.guests.invitation');
 Route::get('/events/{id}', [EventController::class, 'show'])
     ->whereNumber('id')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('events.show');
 Route::get('/events/{eventId}/packages', [EventPackageController::class, 'index'])
     ->whereNumber('eventId')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('events.packages.index');
-Route::post('/events/{eventId}/packages/{packageId}/confirm', [EventPackageController::class, 'store'])
-    ->whereNumber(['eventId', 'packageId'])
-    ->middleware('auth:sanctum')
-    ->name('events.packages.confirm');
+Route::patch('/events/{eventId}/guests/{guestId}/attendance', [GuestController::class, 'attendance'])
+    ->whereNumber(['eventId', 'guestId'])
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.guests.attendance');
+Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function (): void {
+    Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])->whereNumber('eventId')->name('events.categories.store');
+    Route::get('/events/{event}/activity', [EventInsightController::class, 'activity'])->whereNumber('event')->name('events.activity');
+    Route::post('/events/{event}/seating-assistant', [EventInsightController::class, 'assignSeats'])->whereNumber('event')->name('events.seating-assistant');
+    Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');
+    Route::post('/events/{event}/photos', [EventPhotoController::class, 'store'])->whereNumber('event')->name('events.photos.store');
+});
+Route::post('/public/guest/{qr_token}/photos', [EventPhotoController::class, 'storeFromGuest'])
+    ->whereUuid('qr_token')
+    ->middleware('throttle:20,1')
+    ->name('public.guests.photos.store');
 
 Route::get('/user', function (Request $request): JsonResponse {
     return response()->json($request->user());

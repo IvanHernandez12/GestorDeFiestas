@@ -14,10 +14,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\EventPhase;
 use App\Models\Event;
 use App\Models\Guest;
 use App\Models\GuestCategory;
 use App\Models\Venue;
+use App\Services\EventAccess;
+use App\Services\EventLifecycle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +31,8 @@ use Inertia\Response;
 
 class PublicGuestController extends Controller
 {
+    public function __construct(private EventAccess $access, private EventLifecycle $lifecycle) {}
+
     /**
      * Devuelve los datos del invitado, su evento y el salón mediante su token QR.
      */
@@ -35,13 +40,14 @@ class PublicGuestController extends Controller
     {
         $guest = $this->findGuestByToken($qrToken);
 
-        if (! $guest instanceof Guest) {
+        if (! $guest instanceof Guest || ! $this->access->allows($guest->event, 'view')) {
             return response()->json([
                 'message' => 'Invitación no encontrada',
             ], 404);
         }
 
         $event = $guest->event;
+        $hasLayout = $event->effectivePlan()->hasModule('layout');
 
         return response()->json([
             'guest' => [
@@ -52,7 +58,7 @@ class PublicGuestController extends Controller
                 'invitation_status' => $guest->invitation_status,
                 'invitation_status_label' => Guest::statusLabel($guest->invitation_status),
             ],
-            'reservation' => $guest->table === null ? null : [
+            'reservation' => ! $hasLayout || $guest->table === null ? null : [
                 'table_number' => (int) $guest->table->table_number,
                 'seat_number' => $guest->seat_number,
                 'table' => [
@@ -70,9 +76,11 @@ class PublicGuestController extends Controller
                 'name' => $event->name,
                 'date' => $event->event_date?->toDateString(),
                 'rules' => $event->rules,
+                'phase' => $this->lifecycle->phaseFor($event)->value,
             ],
+            'can_upload_photos' => $this->access->allows($event, 'uploadPhotos'),
             'venue' => $this->venuePayload($event->venue),
-            'spaces' => $event->eventSpaces->map(fn ($space): array => [
+            'spaces' => ($hasLayout ? $event->eventSpaces : collect())->map(fn ($space): array => [
                 'id' => $space->id,
                 'name' => $space->name,
                 'type' => $space->type,
@@ -111,7 +119,7 @@ class PublicGuestController extends Controller
     {
         $category = $this->findCategoryByToken($publicUuid);
 
-        if (! $category instanceof GuestCategory) {
+        if (! $category instanceof GuestCategory || ! $this->access->allows($category->event, 'view')) {
             return response()->json([
                 'message' => 'Invitación de categoría no encontrada',
             ], 404);
@@ -134,10 +142,16 @@ class PublicGuestController extends Controller
 
         $category = $this->findCategoryByToken($publicUuid);
 
-        if (! $category instanceof GuestCategory) {
+        if (! $category instanceof GuestCategory || ! $this->access->allows($category->event, 'view')) {
             return response()->json([
                 'message' => 'Invitación de categoría no encontrada',
             ], 404);
+        }
+
+        if ($this->lifecycle->phaseFor($category->event) !== EventPhase::Planning) {
+            return response()->json([
+                'message' => 'Las confirmaciones ya están cerradas para este evento.',
+            ], 403);
         }
 
         $guest = Guest::query()
@@ -173,7 +187,8 @@ class PublicGuestController extends Controller
     }
 
     /**
-     * Devuelve los datos públicos del evento a partir de su UUID público.
+     * Devuelve los datos públicos del evento a partir de su UUID público. No incluye los
+     * UUID de categoría: con ellos cualquiera podría responder por los invitados.
      */
     public function showEvent(string $publicUuid): JsonResponse
     {
@@ -182,7 +197,7 @@ class PublicGuestController extends Controller
             ->whereRaw('lower(public_uuid) = ?', [strtolower($publicUuid)])
             ->first();
 
-        if (! $event instanceof Event) {
+        if (! $event instanceof Event || ! $this->access->allows($event, 'view')) {
             return response()->json([
                 'message' => 'Evento no encontrado',
             ], 404);
@@ -196,9 +211,10 @@ class PublicGuestController extends Controller
                 'category' => $event->category,
                 'date' => $event->event_date?->toDateString(),
                 'rules' => $event->rules,
+                'phase' => $this->lifecycle->phaseFor($event)->value,
             ],
             'venue' => $this->venuePayload($event->venue),
-            'spaces' => $event->eventSpaces->map(fn ($space): array => [
+            'spaces' => ($event->effectivePlan()->hasModule('layout') ? $event->eventSpaces : collect())->map(fn ($space): array => [
                 'id' => $space->id,
                 'name' => $space->name,
                 'type' => $space->type,
@@ -211,7 +227,6 @@ class PublicGuestController extends Controller
                 'id' => $category->id,
                 'name' => $category->name,
                 'color' => $category->color,
-                'public_uuid' => $category->public_uuid,
                 'guest_count' => (int) $category->guest_count,
                 'priority' => (int) $category->priority,
             ])->all(),
@@ -269,6 +284,7 @@ class PublicGuestController extends Controller
                 'name' => $event->name,
                 'date' => $event->event_date?->toDateString(),
                 'rules' => $event->rules,
+                'phase' => $this->lifecycle->phaseFor($event)->value,
             ],
             'guests' => $guests->map(fn (Guest $guest): array => [
                 'id' => $guest->id,

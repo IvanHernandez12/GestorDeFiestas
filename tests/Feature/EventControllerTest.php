@@ -17,12 +17,16 @@ use App\Models\User;
 use App\Models\Venue;
 use Illuminate\Support\Str;
 
+beforeEach(function (): void {
+    config(['business.plans.free.max_guests' => 100]);
+});
+
 test('creates an event with a unique public UUID', function (): void {
     $plan = Plan::query()->create([
         'name' => 'Gratuito',
         'slug' => 'free',
         'price' => 0,
-        'max_events' => 1,
+        'modules' => ['guests', 'layout', 'budget', 'providers'],
         'max_guests' => 50,
         'is_free' => true,
     ]);
@@ -38,6 +42,7 @@ test('creates an event with a unique public UUID', function (): void {
     ]);
 
     $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+        'date_confirmed' => true,
         'name' => 'Boda de Prueba',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -70,7 +75,7 @@ test('fills the remaining guests into a general category and distributes all gue
         'name' => 'Gratuito',
         'slug' => 'free',
         'price' => 0,
-        'max_events' => 1,
+        'modules' => ['guests', 'layout', 'budget', 'providers'],
         'max_guests' => 50,
         'is_free' => true,
     ]);
@@ -86,6 +91,7 @@ test('fills the remaining guests into a general category and distributes all gue
     ]);
 
     $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+        'date_confirmed' => true,
         'name' => 'Evento con categorías parciales',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -115,7 +121,7 @@ test('rejects categories whose total exceeds the event guest count', function ()
         'name' => 'Gratuito',
         'slug' => 'free',
         'price' => 0,
-        'max_events' => 1,
+        'modules' => ['guests', 'layout', 'budget', 'providers'],
         'max_guests' => 50,
         'is_free' => true,
     ]);
@@ -131,6 +137,7 @@ test('rejects categories whose total exceeds the event guest count', function ()
     ]);
 
     $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+        'date_confirmed' => true,
         'name' => 'Evento con exceso de categorías',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -153,7 +160,7 @@ test('requires the event date to be at least 15 days in the future', function ()
         'name' => 'Gratuito',
         'slug' => 'free',
         'price' => 0,
-        'max_events' => 1,
+        'modules' => ['guests', 'layout', 'budget', 'providers'],
         'max_guests' => 50,
         'is_free' => true,
     ]);
@@ -169,6 +176,7 @@ test('requires the event date to be at least 15 days in the future', function ()
     ]);
 
     $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+        'date_confirmed' => true,
         'name' => 'Evento con fecha cercana',
         'category' => 'Boda',
         'event_date' => '2026-12-08',
@@ -186,7 +194,7 @@ test('lists only the authenticated user events', function (): void {
         'name' => 'Gratuito',
         'slug' => 'free',
         'price' => 0,
-        'max_events' => 1,
+        'modules' => ['guests', 'layout', 'budget', 'providers'],
         'max_guests' => 50,
         'is_free' => true,
     ]);

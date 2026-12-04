@@ -13,6 +13,7 @@
  */
 
 use App\Models\Event;
+use App\Models\Plan;
 use App\Models\Table;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -20,6 +21,7 @@ use Illuminate\Support\Str;
 test('saves new table coordinates for an event owned by the user', function (): void {
     $user = User::factory()->create();
     $event = Event::query()->create([
+        'plan_id' => Plan::fromCatalog('basic')->id,
         'user_id' => $user->id,
         'name' => 'Evento con plano',
         'category' => 'Boda',
@@ -61,6 +63,7 @@ test('prevents a user from moving another users table', function (): void {
     $owner = User::factory()->create();
     $anotherUser = User::factory()->create();
     $event = Event::query()->create([
+        'plan_id' => Plan::fromCatalog('basic')->id,
         'user_id' => $owner->id,
         'name' => 'Evento privado',
         'category' => 'Boda',

@@ -7,90 +7,141 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Renderiza las páginas Inertia del panel de eventos y administra su plano de mesas.
  */
 
 namespace App\Http\Controllers;
 
+use App\Enums\EventPhase;
 use App\Models\Event;
 use App\Models\GuestCategory;
+use App\Models\Plan;
 use App\Models\Table;
 use App\Models\User;
+use App\Services\EventAccess;
+use App\Services\EventActivityLogger;
+use App\Services\EventLifecycle;
+use App\Services\FloorPlanService;
+use App\Services\PlanLimitService;
+use App\Services\TableDistributionService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class EventWebController extends Controller
 {
     /**
-     * Muestra los eventos del usuario autenticado.
+     * Muestra el evento en curso y los eventos pasados todavía consultables.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, EventAccess $access, EventLifecycle $lifecycle): Response
     {
         $user = $request->user();
-
         abort_unless($user instanceof User, 401);
 
-        $events = $user->events()
-            ->with(['venue', 'tables.guestCategory'])
+        [$past, $current] = $user->events()
+            ->with(['venue', 'plan', 'tables.guestCategory'])
+            ->withCount('photos')
             ->latest('event_date')
             ->latest('id')
-            ->get();
+            ->get()
+            ->filter(fn (Event $event): bool => $access->allows($event, 'view'))
+            ->partition(fn (Event $event): bool => $lifecycle->phaseFor($event) === EventPhase::Past);
 
         return Inertia::render('Events/Index', [
-            'events' => $events,
+            'events' => $current->map(fn (Event $event): array => $access->present($event))->values(),
+            'pastEvents' => $past->map(fn (Event $event): array => [
+                ...$access->present($event),
+                'available_until' => $event->event_date->copy()->addDays(1 + (int) config('business.history_days'))->toDateString(),
+            ])->values(),
         ]);
     }
 
     /**
-     * Muestra los detalles de un evento que pertenece al usuario autenticado.
+     * Muestra los detalles de un evento propio según su etapa y plan.
      */
-    public function show(Request $request, int $eventId): Response
+    public function show(Request $request, int $eventId, EventAccess $access, FloorPlanService $floorPlan): Response
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        $event->eventSpaces()->firstOrCreate(['type' => 'main_stage'], [
-            'name' => 'ESCENARIO',
-            'position_x' => 450,
-            'position_y' => 51,
-            'width' => 300,
-            'height' => 54,
-        ]);
-        $event->load(['venue', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers']);
+        Gate::authorize('view', $event);
+        $floorPlan->ensureStage($event);
+        $event->load(['venue', 'plan', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers']);
 
         return Inertia::render('Events/Show', [
-            'event' => $event,
+            'event' => $access->present($event),
         ]);
     }
 
     /**
-     * Elimina un evento que pertenece al usuario autenticado.
+     * Actualiza los datos editables de un evento en planeación. La fecha nunca cambia.
      */
-    public function destroy(Request $request, int $eventId): RedirectResponse
+    public function update(Request $request, int $eventId, TableDistributionService $tables, EventActivityLogger $logger): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+        $event = $user->events()->with('plan')->findOrFail($eventId);
+        Gate::authorize('update', $event);
+
+        $plan = $event->effectivePlan();
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'rules' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'venue_id' => ['sometimes', 'nullable', 'integer', 'exists:venues,id'],
+            'total_budget' => $plan->hasModule('budget')
+                ? ['sometimes', 'numeric', 'min:5000', 'max:100000000']
+                : ['prohibited'],
+            'guest_count' => ['sometimes', 'integer', 'min:'.max(1, $event->guests()->count()), 'max:'.$plan->max_guests],
+            'event_date' => ['prohibited'],
+        ], [
+            'event_date.prohibited' => 'La fecha confirmada no puede modificarse.',
+            'total_budget.prohibited' => 'Tu plan actual no incluye presupuesto.',
+            'guest_count.max' => "Tu plan permite hasta {$plan->max_guests} invitados.",
+        ]);
+
+        DB::transaction(function () use ($event, $validated, $tables, $logger, $user): void {
+            $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $guestCount = $validated['guest_count'] ?? null;
+            unset($validated['guest_count']);
+            $lockedEvent->update($validated);
+
+            if ($guestCount !== null && (int) $guestCount !== (int) $lockedEvent->guest_count) {
+                try {
+                    $tables->resize($lockedEvent, (int) $guestCount);
+                } catch (InvalidArgumentException $exception) {
+                    throw ValidationException::withMessages(['guest_count' => $exception->getMessage()]);
+                }
+            }
+
+            $logger->log($lockedEvent, 'event_updated', 'Datos del evento actualizados.', $user);
+        });
+
+        return response()->json(['message' => 'Evento actualizado.']);
+    }
+
+    /**
+     * Muestra el formulario para crear un evento, o el motivo por el que aún no es posible.
+     */
+    public function create(Request $request, EventLifecycle $lifecycle, PlanLimitService $planLimitService): Response
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $event = $user->events()->findOrFail($eventId);
-        $event->delete();
-
-        return to_route('web.events.index');
-    }
-
-    /**
-     * Muestra el formulario para crear un evento.
-     */
-    public function create(): Response
-    {
         return Inertia::render('Events/Create', [
             'categoryColors' => GuestCategory::allowedColors(),
+            'blockedReason' => $planLimitService->eventCreationError($user, 0),
+            'activeEventId' => $lifecycle->activeEventFor($user)?->id,
+            'maxGuests' => Plan::free()->max_guests,
+            'minEventDate' => $lifecycle->earliestEventDate()->toDateString(),
+            'maxEventDate' => $lifecycle->latestEventDate()->toDateString(),
         ]);
     }
 
@@ -102,7 +153,8 @@ class EventWebController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $event = $user->events()->with('venue')->findOrFail($eventId);
+        $event = $user->events()->with(['venue', 'plan'])->findOrFail($eventId);
+        Gate::authorize('managePackages', $event);
 
         return Inertia::render('Events/SelectPackage', [
             'event' => $event,
@@ -112,11 +164,11 @@ class EventWebController extends Controller
     /**
      * Actualiza la posición de una mesa de un evento propio.
      */
-    public function updateTablePosition(Request $request, int $eventId, int $tableId): JsonResponse
+    public function updateTablePosition(Request $request, int $eventId, int $tableId, FloorPlanService $floorPlan): JsonResponse
     {
         $validated = $request->validate([
-            'position_x' => ['required', 'numeric', 'min:0', 'max:1000'],
-            'position_y' => ['required', 'numeric', 'min:0', 'max:700'],
+            'position_x' => ['required', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
+            'position_y' => ['required', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
             'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
             'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
         ]);
@@ -125,17 +177,18 @@ class EventWebController extends Controller
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        $table = DB::transaction(function () use ($event, $tableId, $validated): Table {
+        Gate::authorize('manageLayout', $event);
+        $table = DB::transaction(function () use ($event, $tableId, $validated, $floorPlan): Table {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
 
             if ($table->shape === 'round' && (isset($validated['width']) || isset($validated['height']))) {
-                $diameter = $validated['width'] ?? $validated['height'];
-                $validated['width'] = $diameter;
-                $validated['height'] = $diameter;
+                $validated['width'] = $validated['height'] = $validated['width'] ?? $validated['height'];
             }
 
-            $table->update($validated);
+            $table->fill($validated);
+            $floorPlan->assertFree($lockedEvent, $table);
+            $table->save();
 
             return $table;
         });
@@ -152,7 +205,7 @@ class EventWebController extends Controller
     /**
      * Agrega una mesa al plano de un evento propio.
      */
-    public function storeTable(Request $request, int $eventId): JsonResponse
+    public function storeTable(Request $request, int $eventId, FloorPlanService $floorPlan): JsonResponse
     {
         $validated = $request->validate($this->tableRules());
 
@@ -160,12 +213,13 @@ class EventWebController extends Controller
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
+        Gate::authorize('manageLayout', $event);
 
-        $table = DB::transaction(function () use ($event, $validated): Table {
+        $table = DB::transaction(function () use ($event, $validated, $floorPlan): Table {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $tableNumber = (int) ($lockedEvent->tables()->max('table_number') ?? 0) + 1;
 
-            return $lockedEvent->tables()->create([
+            $table = $lockedEvent->tables()->make([
                 'table_number' => $tableNumber,
                 'capacity' => $validated['capacity'] ?? 8,
                 'shape' => $validated['shape'] ?? 'round',
@@ -174,6 +228,10 @@ class EventWebController extends Controller
                 'position_x' => $validated['position_x'] ?? 0,
                 'position_y' => $validated['position_y'] ?? 0,
             ]);
+            $floorPlan->place($lockedEvent, $table);
+            $table->save();
+
+            return $table;
         });
 
         return response()->json($table, 201);
@@ -182,7 +240,7 @@ class EventWebController extends Controller
     /**
      * Actualiza la forma, las dimensiones, el aforo o la posición de una mesa propia.
      */
-    public function updateTable(Request $request, int $eventId, int $tableId): JsonResponse
+    public function updateTable(Request $request, int $eventId, int $tableId, FloorPlanService $floorPlan): JsonResponse
     {
         $validated = $request->validate($this->tableRules());
 
@@ -190,10 +248,22 @@ class EventWebController extends Controller
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        $table = DB::transaction(function () use ($event, $tableId, $validated): Table {
+        Gate::authorize('manageLayout', $event);
+        $table = DB::transaction(function () use ($event, $tableId, $validated, $floorPlan): Table {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
-            $table->update($validated);
+            $table->fill($validated);
+
+            if ($table->shape === 'round') {
+                $table->height = isset($validated['height']) && ! isset($validated['width']) ? $validated['height'] : ($table->width ?? 76);
+                $table->width = $table->height;
+            }
+
+            if ($table->isDirty(['position_x', 'position_y', 'width', 'height'])) {
+                $floorPlan->assertFree($lockedEvent, $table);
+            }
+
+            $table->save();
 
             if (isset($validated['capacity'])) {
                 $table->guests()
@@ -216,6 +286,7 @@ class EventWebController extends Controller
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
+        Gate::authorize('manageLayout', $event);
         DB::transaction(function () use ($event, $tableId): void {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
@@ -224,6 +295,24 @@ class EventWebController extends Controller
         });
 
         return response()->json(['id' => $tableId]);
+    }
+
+    /**
+     * Reubica las mesas y espacios encimados o sin colocar.
+     */
+    public function arrangeLayout(Request $request, int $eventId, FloorPlanService $floorPlan): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        $event = $user->events()->findOrFail($eventId);
+        Gate::authorize('manageLayout', $event);
+
+        return response()->json([
+            'moved' => $floorPlan->arrange($event),
+            'tables' => $event->tables()->with('guestCategory')->get(),
+            'spaces' => $event->eventSpaces()->get(),
+        ]);
     }
 
     /**
@@ -236,8 +325,8 @@ class EventWebController extends Controller
             'shape' => ['sometimes', 'string', 'in:round,square,rectangle'],
             'width' => ['sometimes', 'integer', 'min:40', 'max:200'],
             'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
-            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
-            'position_y' => ['sometimes', 'numeric', 'min:0', 'max:700'],
+            'position_x' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
+            'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
         ];
     }
 }
