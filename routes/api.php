@@ -14,7 +14,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventInsightController;
 use App\Http\Controllers\EventPackageController;
+use App\Http\Controllers\EventPhotoController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PublicGuestController;
@@ -65,6 +67,14 @@ Route::post('/events/{eventId}/guests', [GuestController::class, 'store'])
     ->whereNumber('eventId')
     ->middleware('auth:sanctum')
     ->name('events.guests.store');
+Route::patch('/events/{eventId}/guests/{guestId}', [GuestController::class, 'update'])
+    ->whereNumber(['eventId', 'guestId'])
+    ->middleware('auth:sanctum')
+    ->name('events.guests.update');
+Route::delete('/events/{eventId}/guests/{guestId}', [GuestController::class, 'destroy'])
+    ->whereNumber(['eventId', 'guestId'])
+    ->middleware('auth:sanctum')
+    ->name('events.guests.destroy');
 Route::patch('/events/{eventId}/guests/{guestId}/seat', [GuestController::class, 'assignSeat'])
     ->whereNumber(['eventId', 'guestId'])
     ->middleware('auth:sanctum')
@@ -81,10 +91,20 @@ Route::get('/events/{eventId}/packages', [EventPackageController::class, 'index'
     ->whereNumber('eventId')
     ->middleware('auth:sanctum')
     ->name('events.packages.index');
-Route::post('/events/{eventId}/packages/{packageId}/confirm', [EventPackageController::class, 'store'])
-    ->whereNumber(['eventId', 'packageId'])
+Route::patch('/events/{eventId}/guests/{guestId}/attendance', [GuestController::class, 'attendance'])
+    ->whereNumber(['eventId', 'guestId'])
     ->middleware('auth:sanctum')
-    ->name('events.packages.confirm');
+    ->name('events.guests.attendance');
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/events/{event}/activity', [EventInsightController::class, 'activity'])->whereNumber('event')->name('events.activity');
+    Route::post('/events/{event}/seating-assistant', [EventInsightController::class, 'assignSeats'])->whereNumber('event')->name('events.seating-assistant');
+    Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');
+    Route::post('/events/{event}/photos', [EventPhotoController::class, 'store'])->whereNumber('event')->name('events.photos.store');
+});
+Route::post('/public/guest/{qr_token}/photos', [EventPhotoController::class, 'storeFromGuest'])
+    ->whereUuid('qr_token')
+    ->middleware('throttle:20,1')
+    ->name('public.guests.photos.store');
 
 Route::get('/user', function (Request $request): JsonResponse {
     return response()->json($request->user());

@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 25/noviembre/2026
+ * @modificado 02/diciembre/2026
  * @descripción Renderiza y organiza mesas, espacios y sillas reservadas en el plano del salón.
  */
 
@@ -12,6 +12,7 @@ import AppIcon from './AppIcon.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import LoadingSpinner from './LoadingSpinner.vue';
 import { notify } from '../composables/useToast';
+import { CANVAS_WIDTH, MAX_HEIGHT, boxOf, findBlocker, resolveDrag } from '../composables/useFloorPlan';
 
 const props = defineProps({
     event: {
@@ -30,10 +31,14 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    readOnly: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const emit = defineEmits(['close', 'tables-change', 'spaces-change', 'guest-seat-change', 'guests-refresh']);
-const canvasWidth = 900;
+const canvasWidth = CANVAS_WIDTH;
 const shapeOptions = ['round', 'square', 'rectangle'];
 const spaceTypeOptions = [
     { value: 'bar', label: 'Bar', color: '#fed7aa', stroke: '#ea580c', width: 180, height: 90 },
@@ -54,6 +59,9 @@ const tableNodes = ref([]);
 const spaceNodes = ref([]);
 const pendingDeletion = ref(null);
 const zoomLevel = ref(1);
+const blockedKey = ref(null);
+const formVersion = ref(0);
+let dragOrigin = null;
 
 function normalizeTable(table, index) {
     const width = Number(table.width) || 76;
@@ -109,13 +117,53 @@ watch(() => props.spaces, syncSpaces, { immediate: true });
 
 const selectedTable = computed(() => tableNodes.value.find((table) => table.id === selectedTableId.value) ?? null);
 const selectedSpace = computed(() => spaceNodes.value.find((space) => space.id === selectedSpaceId.value) ?? null);
-const maxTableHeight = computed(() => tableNodes.value.reduce((maximum, table) => Math.max(maximum, Number(table.height) || 76), 76));
+const boxes = computed(() => [
+    ...tableNodes.value.map((table) => boxOf(table, true)),
+    ...spaceNodes.value.map((space) => boxOf(space, false)),
+]);
 const canvasHeight = computed(() => {
-    const tableRows = Math.ceil(tableNodes.value.length / 6) * (maxTableHeight.value + 39);
-    const spaceBottom = spaceNodes.value.reduce((maximum, space) => Math.max(maximum, space.y + Number(space.height) / 2 + 40), 0);
+    const bottom = boxes.value.reduce((maximum, box) => Math.max(maximum, box.y + box.halfHeight), 0);
 
-    return Math.min(700, Math.max(600, 160 + tableRows, spaceBottom));
+    return Math.min(MAX_HEIGHT, Math.max(600, bottom + 150));
 });
+const stackedCount = computed(() => boxes.value.filter((box) => findBlocker(box, boxes.value)).length);
+
+function dragBound(item, isTable, position) {
+    const zoom = zoomLevel.value;
+    const result = resolveDrag(boxOf(item, isTable), { x: position.x / zoom, y: position.y / zoom }, boxes.value, canvasHeight.value);
+
+    blockedKey.value = result.blocker;
+
+    return { x: result.x * zoom, y: result.y * zoom };
+}
+
+function startDrag(item) {
+    dragOrigin = { x: item.x, y: item.y };
+}
+
+function followDrag(item, event) {
+    item.x = event.target.x();
+    item.y = event.target.y();
+}
+
+async function arrangeLayout() {
+    saveError.value = '';
+    pendingRequests.value++;
+
+    try {
+        const result = await requestJson(`/events/${props.event.id}/layout/arrange`, 'POST');
+        syncTables(result.tables);
+        syncSpaces(result.spaces);
+        emitTables();
+        emitSpaces();
+        notify.success('Plano acomodado', `${result.moved} elementos reubicados.`);
+    } catch (error) {
+        saveError.value = error.message;
+        notify.error('No fue posible acomodar el plano', error.message);
+    } finally {
+        pendingRequests.value--;
+    }
+}
 
 const canvasStats = computed(() => {
     const tableIds = new Set(tableNodes.value.map((table) => Number(table.id)));
@@ -198,11 +246,12 @@ async function requestJson(url, method, body) {
 
 async function savePosition(table, event) {
     const position = event.target.position();
-    const previousX = table.x;
-    const previousY = table.y;
-    const nextX = Math.max(0, Math.min(1000, position.x));
-    const nextY = Math.max(104, Math.min(700, position.y));
+    const origin = dragOrigin ?? { x: table.x, y: table.y };
+    const nextX = Math.round(position.x * 100) / 100;
+    const nextY = Math.round(position.y * 100) / 100;
 
+    dragOrigin = null;
+    blockedKey.value = null;
     table.x = nextX;
     table.y = nextY;
     saveError.value = '';
@@ -218,8 +267,8 @@ async function savePosition(table, event) {
         table.position_y = savedTable.position_y;
         emitTables();
     } catch (error) {
-        table.x = previousX;
-        table.y = previousY;
+        table.x = origin.x;
+        table.y = origin.y;
         saveError.value = error.message;
     } finally {
         pendingRequests.value--;
@@ -245,6 +294,8 @@ async function patchTable(table, changes) {
         }
     } catch (error) {
         saveError.value = error.message;
+        formVersion.value++;
+        notify.error('No fue posible aplicar el cambio', error.message);
     } finally {
         pendingRequests.value--;
     }
@@ -262,8 +313,6 @@ async function addTable() {
             shape: 'round',
             width: 76,
             height: 76,
-            position_x: 100 + (index % 6) * 135,
-            position_y: 160 + Math.floor(index / 6) * 115,
         });
 
         tableNodes.value.push(normalizeTable(savedTable, index));
@@ -303,11 +352,12 @@ async function deleteTable(table) {
 
 async function saveSpacePosition(space, event) {
     const position = event.target.position();
-    const previousX = space.x;
-    const previousY = space.y;
-    const nextX = Math.max(0, Math.min(1000, position.x));
-    const nextY = Math.max(104, Math.min(700, position.y));
+    const origin = dragOrigin ?? { x: space.x, y: space.y };
+    const nextX = Math.round(position.x * 100) / 100;
+    const nextY = Math.round(position.y * 100) / 100;
 
+    dragOrigin = null;
+    blockedKey.value = null;
     space.x = nextX;
     space.y = nextY;
     saveError.value = '';
@@ -326,8 +376,8 @@ async function saveSpacePosition(space, event) {
 
         emitSpaces();
     } catch (error) {
-        space.x = previousX;
-        space.y = previousY;
+        space.x = origin.x;
+        space.y = origin.y;
         saveError.value = error.message;
     } finally {
         pendingRequests.value--;
@@ -349,6 +399,8 @@ async function patchSpace(space, changes) {
         emitSpaces();
     } catch (error) {
         saveError.value = error.message;
+        formVersion.value++;
+        notify.error('No fue posible aplicar el cambio', error.message);
     } finally {
         pendingRequests.value--;
     }
@@ -373,8 +425,6 @@ async function addSpace() {
             type: preset.value,
             width: preset.width,
             height: preset.height,
-            position_x: 60 + (index % 3) * 280,
-            position_y: 170 + Math.floor(index / 3) * 170,
         });
 
         spaceNodes.value.push(normalizeSpace(savedSpace, index));
@@ -490,8 +540,6 @@ const categoryFillColors = {
 };
 
 function tableConfig(table) {
-    const width = Number(table.width) || 76;
-    const height = Number(table.height) || 76;
     const isSelected = selectedTableId.value === table.id;
     const categoryColor = table.guest_category?.color;
     const isPriority = Number(table.guest_category?.priority) === 1;
@@ -500,18 +548,16 @@ function tableConfig(table) {
     const strokeColor = categoryColor || defaultStroke;
     const fillColor = categoryColor ? (categoryFillColors[categoryColor] ?? '#f1f5f9') : defaultFill;
     const selectedStroke = strokeColor === '#F59E0B' ? '#0f172a' : '#f59e0b';
+    const isBlocking = blockedKey.value === `table-${table.id}`;
 
     return {
         x: table.x,
         y: table.y,
         fill: fillColor,
-        stroke: isSelected ? selectedStroke : strokeColor,
-        strokeWidth: isSelected ? 5 : 3,
-        draggable: true,
-        dragBoundFunc: (position) => ({
-            x: Math.max(width / 2, Math.min(canvasWidth - width / 2, position.x)),
-            y: Math.max(104 + height / 2, Math.min(canvasHeight.value - height / 2, position.y)),
-        }),
+        stroke: isBlocking ? '#dc2626' : isSelected ? selectedStroke : strokeColor,
+        strokeWidth: isBlocking || isSelected ? 5 : 3,
+        draggable: !props.readOnly,
+        dragBoundFunc: (position) => dragBound(table, true, position),
     };
 }
 
@@ -543,14 +589,11 @@ function spaceConfig(space) {
         offsetX: (Number(space.width) || preset.width) / 2,
         offsetY: (Number(space.height) || preset.height) / 2,
         fill: preset.color,
-        stroke: isSelected ? '#f59e0b' : preset.stroke,
-        strokeWidth: isSelected ? 5 : 2,
+        stroke: blockedKey.value === `space-${space.id}` ? '#dc2626' : isSelected ? '#f59e0b' : preset.stroke,
+        strokeWidth: blockedKey.value === `space-${space.id}` || isSelected ? 5 : 2,
         cornerRadius: 10,
-        draggable: true,
-        dragBoundFunc: (position) => ({
-            x: Math.max((Number(space.width) || preset.width) / 2, Math.min(canvasWidth - (Number(space.width) || preset.width) / 2, position.x)),
-            y: Math.max(104 + (Number(space.height) || preset.height) / 2, Math.min(canvasHeight.value - (Number(space.height) || preset.height) / 2, position.y)),
-        }),
+        draggable: !props.readOnly,
+        dragBoundFunc: (position) => dragBound(space, false, position),
     };
 }
 
@@ -618,41 +661,43 @@ function seatLabelConfig(table, seatNumber, guest) {
             <div>
                 <p class="text-sm font-semibold text-blue-600">Distribución del salón</p>
                 <h2 class="mt-1 text-2xl font-bold text-slate-950">{{ event.name }}</h2>
-                <p class="mt-1 text-sm text-slate-500">Edita mesas, espacios y sillas; los cambios se guardan al instante.</p>
+                <p class="mt-1 text-sm text-slate-500">{{ readOnly ? 'Consulta la ubicación de mesas e invitados. Solo lectura.' : 'Edita mesas, espacios y sillas; los cambios se guardan al instante.' }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <select
-                    v-model="newSpaceType"
-                    class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
-                    aria-label="Tipo de espacio a agregar"
-                >
-                    <option v-for="option in spaceTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
-                <button
-                    type="button"
-                    class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-200 transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-                    :disabled="isSaving"
-                    @click="addSpace"
-                >
-                    <AppIcon name="plus" :size="16" />
-                    Agregar espacio
-                </button>
-                <button
-                    type="button"
-                    class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-200 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-                    :disabled="isSaving"
-                    @click="addTable"
-                >
-                    <AppIcon name="plus" :size="16" />
-                    Agregar mesa
-                </button>
+                <template v-if="!readOnly">
+                    <select
+                        v-model="newSpaceType"
+                        class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                        aria-label="Tipo de espacio a agregar"
+                    >
+                        <option v-for="option in spaceTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-200 transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+                        :disabled="isSaving"
+                        @click="addSpace"
+                    >
+                        <AppIcon name="plus" :size="16" />
+                        Agregar espacio
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-200 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+                        :disabled="isSaving"
+                        @click="addTable"
+                    >
+                        <AppIcon name="plus" :size="16" />
+                        Agregar mesa
+                    </button>
+                </template>
                 <div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="group" aria-label="Zoom del lienzo">
                     <button type="button" class="grid size-8 place-items-center rounded-lg text-lg font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-40" :disabled="zoomLevel <= 0.6" aria-label="Alejar lienzo" @click="setZoom(-0.1)">−</button>
                     <span class="min-w-11 text-center text-xs font-bold tabular-nums text-slate-600">{{ Math.round(zoomLevel * 100) }}%</span>
                     <button type="button" class="grid size-8 place-items-center rounded-lg text-lg font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-40" :disabled="zoomLevel >= 1.5" aria-label="Acercar lienzo" @click="setZoom(0.1)">+</button>
                     <button type="button" class="rounded-lg px-2 py-1.5 text-xs font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" aria-label="Restablecer zoom" @click="zoomLevel = 1">Reset</button>
                 </div>
-                <p class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500" aria-live="polite">
+                <p v-if="!readOnly" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500" aria-live="polite">
                     <LoadingSpinner v-if="isSaving" :size="13" label="Guardando cambios" />
                     <AppIcon v-else name="check" :size="13" class="text-emerald-500" />
                     {{ isSaving ? 'Guardando…' : 'Cambios guardados automáticamente' }}
@@ -684,13 +729,20 @@ function seatLabelConfig(table, seatNumber, guest) {
             </div>
         </div>
 
-        <div class="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3">
+        <div v-if="!readOnly && stackedCount" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+            <span class="inline-flex items-center gap-2 font-semibold"><AppIcon name="alert-triangle" :size="16" />{{ stackedCount }} elementos están encimados.</span>
+            <button type="button" class="min-h-10 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60" :disabled="isSaving" @click="arrangeLayout">Acomodar automáticamente</button>
+        </div>
+
+        <div class="max-h-[75vh] overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3">
             <v-stage :config="{ width: canvasWidth * zoomLevel, height: canvasHeight * zoomLevel, scaleX: zoomLevel, scaleY: zoomLevel }" aria-label="Plano interactivo del salón">
                 <v-layer>
                     <template v-for="space in spaceNodes" :key="`space-${space.id}`">
                         <v-rect
                             :config="spaceConfig(space)"
                             @click="selectedSpaceId = space.id; selectedTableId = null"
+                            @dragstart="startDrag(space)"
+                            @dragmove="followDrag(space, $event)"
                             @dragend="saveSpacePosition(space, $event)"
                         />
                         <v-text :config="spaceLabelConfig(space)" />
@@ -704,12 +756,16 @@ function seatLabelConfig(table, seatNumber, guest) {
                             v-if="table.shape === 'round'"
                             :config="{ ...tableConfig(table), radius: Number(table.width) / 2 }"
                             @click="selectedTableId = table.id; selectedSpaceId = null"
+                            @dragstart="startDrag(table)"
+                            @dragmove="followDrag(table, $event)"
                             @dragend="savePosition(table, $event)"
                         />
                         <v-rect
                             v-else
                             :config="{ ...tableConfig(table), width: Number(table.width), height: Number(table.height), offsetX: Number(table.width) / 2, offsetY: Number(table.height) / 2, cornerRadius: 8 }"
                             @click="selectedTableId = table.id; selectedSpaceId = null"
+                            @dragstart="startDrag(table)"
+                            @dragmove="followDrag(table, $event)"
                             @dragend="savePosition(table, $event)"
                         />
                         <template v-for="seat in table.capacity" :key="`seat-${table.id}-${seat}`">
@@ -726,10 +782,10 @@ function seatLabelConfig(table, seatNumber, guest) {
             <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full border-2 border-blue-500 bg-blue-100"></span>Mesa disponible</span>
             <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full border-2 border-emerald-500 bg-emerald-100"></span>Ocupada</span>
             <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded border-2 border-violet-500 bg-violet-100"></span>Espacio especial</span>
-            <span class="ml-auto inline-flex items-center gap-1.5"><AppIcon name="arrow-right" :size="13" />Arrastra para mover</span>
+            <span class="ml-auto inline-flex items-center gap-1.5"><AppIcon :name="readOnly ? 'lock' : 'arrow-right'" :size="13" />{{ readOnly ? 'Toca una mesa para ver quién se sienta ahí' : 'Arrastra para mover' }}</span>
         </div>
 
-        <div v-if="selectedSpace" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div v-if="selectedSpace && !readOnly" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p class="text-sm font-bold text-slate-900">Espacio: {{ selectedSpace.name }}</p>
@@ -742,7 +798,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                     @click="requestDelete(selectedSpace, 'space')"
                 >Eliminar espacio</button>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div :key="`space-${selectedSpace.id}-${formVersion}`" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="space-y-1.5 text-sm font-semibold text-slate-700">Nombre
                     <input
                         type="text"
@@ -788,7 +844,17 @@ function seatLabelConfig(table, seatNumber, guest) {
             </div>
         </div>
 
-        <div v-if="selectedTable" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div v-if="selectedTable && readOnly" class="rounded-xl border border-slate-200 bg-white p-4">
+            <p class="text-sm font-bold text-slate-900">Mesa {{ selectedTable.table_number }}</p>
+            <ul class="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <li v-for="seat in selectedTable.capacity" :key="seat" class="rounded-lg bg-slate-50 px-3 py-2">
+                    <span class="block text-xs font-semibold text-slate-500">Silla {{ seat }}</span>
+                    <span class="font-semibold text-slate-800">{{ guestForSeat(selectedTable, seat)?.name ?? 'Libre' }}</span>
+                </li>
+            </ul>
+        </div>
+
+        <div v-else-if="selectedTable" class="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p class="text-sm font-bold text-slate-900">Mesa {{ selectedTable.table_number }}</p>
@@ -801,7 +867,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                     @click="requestDelete(selectedTable, 'table')"
                 >Eliminar mesa</button>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div :key="`table-${selectedTable.id}-${formVersion}`" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label class="space-y-1.5 text-sm font-semibold text-slate-700">Forma
                     <select
                         class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
@@ -884,7 +950,7 @@ function seatLabelConfig(table, seatNumber, guest) {
             <AppIcon name="table" :size="18" class="mt-0.5 shrink-0" />
             <div>
                 <p class="font-semibold">Este evento todavía no tiene mesas distribuidas.</p>
-                <p class="mt-0.5 text-xs text-amber-800">Usa «Agregar mesa» para comenzar a armar el croquis del salón.</p>
+                <p v-if="!readOnly" class="mt-0.5 text-xs text-amber-800">Usa «Agregar mesa» para comenzar a armar el croquis del salón.</p>
             </div>
         </div>
     </section>

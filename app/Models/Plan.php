@@ -3,13 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Ivan Hernandez Hinojosa
+ * @autor Claude AI
  *
- * @creado 13/noviembre/2026
+ * @creado 02/diciembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 02/diciembre/2026
  *
- * @descripción Representa un plan de servicio disponible para usuarios.
+ * @descripción Representa un plan contratable por evento.
  */
 
 namespace App\Models;
@@ -23,7 +23,37 @@ class Plan extends Model
     use HasFactory;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'slug', 'price', 'max_events', 'max_guests', 'is_free'];
+    protected $fillable = ['name', 'slug', 'price', 'max_guests', 'is_free', 'modules'];
+
+    /**
+     * Plan con el que inicia todo evento nuevo.
+     */
+    public static function free(): self
+    {
+        return self::fromCatalog('free');
+    }
+
+    /**
+     * Obtiene un plan del catálogo configurado, creándolo si aún no existe.
+     */
+    public static function fromCatalog(string $slug): self
+    {
+        $definition = config("business.plans.{$slug}");
+        unset($definition['features']);
+
+        return self::query()->firstOrCreate(['slug' => $slug], $definition);
+    }
+
+    public function hasModule(string $module): bool
+    {
+        return in_array($module, $this->modules ?? [], true);
+    }
+
+    /** @return HasMany<Event, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class);
+    }
 
     /** @return HasMany<User, $this> */
     public function users(): HasMany
@@ -36,7 +66,9 @@ class Plan extends Model
     {
         return [
             'price' => 'decimal:2',
+            'max_guests' => 'integer',
             'is_free' => 'boolean',
+            'modules' => 'array',
         ];
     }
 }

@@ -201,6 +201,7 @@ class CategoryInvitationTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/events', [
+                'date_confirmed' => true,
                 'name' => 'Evento con categorías',
                 'category' => 'Boda',
                 'event_date' => now()->addDays(30)->toDateString(),

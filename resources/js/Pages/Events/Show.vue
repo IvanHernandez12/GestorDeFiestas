@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 26/noviembre/2026
+ * @modificado 02/diciembre/2026
  * @descripción Muestra el detalle del evento y sus pestañas de gestión.
  */
 
@@ -15,6 +15,12 @@ import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import TableCanvas from '../../Components/TableCanvas.vue';
+import EventActivityLog from '../../Components/EventActivityLog.vue';
+import EventAlbum from '../../Components/EventAlbum.vue';
+import EventPhaseBanner from '../../Components/EventPhaseBanner.vue';
+import EventSettingsForm from '../../Components/EventSettingsForm.vue';
+import ConfirmDialog from '../../Components/ConfirmDialog.vue';
+import { requestApi } from '../../composables/useApi';
 import { notify } from '../../composables/useToast';
 
 const props = defineProps({
@@ -41,8 +47,21 @@ watch(
     },
 );
 
-const tabs = ['Invitados', 'Salón', 'QR', 'Seguimiento', 'Evento', 'Info'];
-const activeTab = ref('Salón');
+const tabIds = { Invitados: 0, Salón: 1, QR: 2, Seguimiento: 3, Evento: 4, Info: 5 };
+const permissions = computed(() => props.event.permissions);
+const tabs = computed(() => Object.keys(tabIds).filter((tab) => ({
+    Salón: permissions.value.viewLayout,
+    Seguimiento: permissions.value.viewBudget,
+    Evento: permissions.value.viewPhotos,
+}[tab] ?? true)));
+const activeTab = ref(props.event.permissions.viewLayout ? 'Salón' : 'Invitados');
+const showsAttendance = computed(() => ['event_day', 'summary', 'past'].includes(props.event.phase));
+const guestColumns = computed(() => 5 + (permissions.value.viewLayout ? 1 : 0) + (showsAttendance.value ? 1 : 0));
+const savingAttendanceId = ref(null);
+const isAssigningSeats = ref(false);
+const editingGuestId = ref(null);
+const guestPendingDeletion = ref(null);
+const isDeletingGuest = ref(false);
 const tabButtons = ref([]);
 const guests = ref([]);
 const selectedGuest = ref(null);
@@ -54,9 +73,7 @@ const invitationSuccess = ref('');
 const invitationError = ref('');
 const isSendingInvitation = ref(false);
 const invitationQrRef = ref(null);
-const photos = ref([]);
 const guestForm = ref({ name: '', email: '', category_id: '' });
-const photoInput = ref(null);
 const guestSearch = ref('');
 const guestStatusFilter = ref('all');
 const guestCategoryFilter = ref('all');
@@ -128,11 +145,16 @@ function exportGuestsCsv() {
         guest.email ?? '',
         guest.category?.name ?? '',
         guest.invitation_status ?? 'pending',
-        guest.table?.table_number ?? '',
-        guest.seat_number ?? '',
+        ...(permissions.value.viewLayout ? [guest.table?.table_number ?? '', guest.seat_number ?? ''] : []),
+        ...(showsAttendance.value ? [guest.attended_at ? 'Sí' : 'No'] : []),
         guest.qr_token ?? '',
-    ]);
-    const header = ['Nombre', 'Correo', 'Categoría', 'Estatus', 'Mesa', 'Silla', 'Token QR'];
+    ]).map((row) => row.map((value) => (/^[=+\-@]/.test(String(value)) ? `'${value}` : value)));
+    const header = [
+        'Nombre', 'Correo', 'Categoría', 'Estatus',
+        ...(permissions.value.viewLayout ? ['Mesa', 'Silla'] : []),
+        ...(showsAttendance.value ? ['Asistió'] : []),
+        'Token QR',
+    ];
     const csv = [header, ...rows]
         .map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(','))
         .join(String.fromCharCode(10));
@@ -151,22 +173,18 @@ const invitationUrl = computed(() => selectedGuest.value
     : '');
 const eventQrValue = computed(() => props.event.public_uuid ?? `EVT-${props.event.id}`);
 const eventCountdown = computed(() => {
-    if (!props.event.event_date) {
-        return 'Fecha pendiente';
+    if (props.event.phase === 'event_day') {
+        return 'Hoy es el gran día';
+    }
+
+    if (props.event.phase !== 'planning') {
+        return 'Evento finalizado';
     }
 
     const eventDate = new Date(`${String(props.event.event_date).slice(0, 10)}T12:00:00`);
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const days = Math.ceil((eventDate - today) / 86400000);
-
-    if (days < 0) {
-        return 'Evento finalizado';
-    }
-
-    if (days === 0) {
-        return 'Hoy es el gran día';
-    }
+    today.setHours(12, 0, 0, 0);
+    const days = Math.round((eventDate - today) / 86400000);
 
     return `Faltan ${days} ${days === 1 ? 'día' : 'días'}`;
 });
@@ -185,7 +203,7 @@ function handleTabKeydown(event, index) {
 
     event.preventDefault();
 
-    const lastIndex = tabs.length - 1;
+    const lastIndex = tabs.value.length - 1;
     let nextIndex = index;
 
     if (event.key === 'ArrowLeft') {
@@ -198,7 +216,7 @@ function handleTabKeydown(event, index) {
         nextIndex = lastIndex;
     }
 
-    selectTab(tabs[nextIndex], nextIndex);
+    selectTab(tabs.value[nextIndex], nextIndex);
 }
 
 async function copyText(value, title, message) {
@@ -213,26 +231,15 @@ async function copyText(value, title, message) {
         notify.error('No se pudo copiar', 'Tu navegador bloqueó el acceso al portapapeles.');
     }
 }
-const providerList = computed(() => {
-    const eventProviders = (props.event.packages ?? [])
-        .filter((packageOption) => packageOption.is_paid)
-        .flatMap((packageOption) => packageOption.providers ?? []);
-
-    if (eventProviders.length) {
-        return eventProviders.map((provider) => ({
-            id: provider.id,
-            name: provider.name,
-            category: provider.category,
-            contact: provider.contact_info || 'Contacto pendiente',
-        }));
-    }
-
-    return [
-        { id: 'sound', name: 'Proveedor de sonido', category: 'Sonido', contact: 'Contacto pendiente' },
-        { id: 'waiters', name: 'Servicio de camareros', category: 'Camareros', contact: 'Contacto pendiente' },
-        { id: 'bakery', name: 'Proveedor de repostería', category: 'Repostería', contact: 'Contacto pendiente' },
-    ];
-});
+const providerList = computed(() => (props.event.packages ?? [])
+    .filter((packageOption) => packageOption.is_paid)
+    .flatMap((packageOption) => packageOption.providers ?? [])
+    .map((provider) => ({
+        id: provider.id,
+        name: provider.name,
+        category: provider.category,
+        contact: provider.contact_info || 'Contacto pendiente',
+    })));
 
 function formatDate(value) {
     if (!value) {
@@ -255,28 +262,26 @@ function formatCurrency(value) {
 }
 
 function eventStatus() {
-    const eventDate = String(props.event.event_date ?? '').slice(0, 10);
-    const now = new Date();
-    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-
-    if (!eventDate) {
-        return 'planning';
-    }
-
-    if (eventDate < today) {
-        return 'completed';
-    }
-
-    if (eventDate === today) {
+    if (props.event.phase === 'event_day') {
         return 'today';
     }
 
-    const days = Math.ceil((new Date(`${eventDate}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000);
+    if (props.event.phase !== 'planning') {
+        return 'completed';
+    }
+
+    const days = Math.ceil((new Date(`${String(props.event.event_date).slice(0, 10)}T12:00:00`) - new Date()) / 86400000);
 
     return days <= 30 ? 'upcoming' : 'planning';
 }
 
 function isCategoryFull(category) {
+    const editing = guests.value.find((guest) => guest.id === editingGuestId.value);
+
+    if (editing && Number(editing.category_id) === Number(category.id)) {
+        return false;
+    }
+
     return (guestCountsByCategory.value[category.id] ?? 0) >= Number(category.guest_count ?? 0);
 }
 
@@ -375,8 +380,8 @@ async function addGuest() {
     isAddingGuest.value = true;
 
     try {
-        const response = await fetch(`/api/events/${props.event.id}/guests`, {
-            method: 'POST',
+        const response = await fetch(editingGuestId.value ? `/api/events/${props.event.id}/guests/${editingGuestId.value}` : `/api/events/${props.event.id}/guests`, {
+            method: editingGuestId.value ? 'PATCH' : 'POST',
             credentials: 'same-origin',
             headers: {
                 Accept: 'application/json',
@@ -397,16 +402,63 @@ async function addGuest() {
         }
 
         const guest = responseData.guest;
-        guests.value.unshift(guest);
+        const wasEditing = editingGuestId.value !== null;
+
+        if (wasEditing) {
+            updateGuestSeat(guest);
+        } else {
+            guests.value.unshift(guest);
+        }
+
         selectedGuest.value = guest;
-        guestForm.value = { name: '', email: '', category_id: '' };
-        guestSuccess.value = 'Invitado agregado correctamente.';
-        notify.success('Invitado agregado', guest.name);
+        cancelEdit();
+        guestSuccess.value = wasEditing ? 'Invitado actualizado.' : 'Invitado agregado correctamente.';
+        notify.success(wasEditing ? 'Invitado actualizado' : 'Invitado agregado', guest.name);
     } catch (error) {
         guestError.value = error.message || 'No fue posible agregar al invitado.';
         notify.error('No fue posible agregar al invitado', guestError.value);
     } finally {
         isAddingGuest.value = false;
+    }
+}
+
+function editGuest(guest) {
+    editingGuestId.value = guest.id;
+    guestForm.value = { name: guest.name, email: guest.email ?? '', category_id: guest.category_id };
+    guestSuccess.value = '';
+    guestError.value = '';
+    nextTick(() => document.getElementById('guest-name')?.focus());
+}
+
+function cancelEdit() {
+    editingGuestId.value = null;
+    guestForm.value = { name: '', email: '', category_id: '' };
+}
+
+async function deleteGuest() {
+    const guest = guestPendingDeletion.value;
+    isDeletingGuest.value = true;
+    guestError.value = '';
+
+    try {
+        await requestApi(`/api/events/${props.event.id}/guests/${guest.id}`, { method: 'DELETE' });
+        guests.value = guests.value.filter((item) => item.id !== guest.id);
+
+        if (selectedGuest.value?.id === guest.id) {
+            selectedGuest.value = guests.value[0] ?? null;
+        }
+
+        if (editingGuestId.value === guest.id) {
+            cancelEdit();
+        }
+
+        notify.success('Invitado eliminado', guest.name);
+    } catch (error) {
+        guestError.value = error.message;
+        notify.error('No fue posible eliminar al invitado', error.message);
+    } finally {
+        isDeletingGuest.value = false;
+        guestPendingDeletion.value = null;
     }
 }
 
@@ -470,22 +522,36 @@ function updateGuestSeat(updatedGuest) {
 
 onMounted(loadGuests);
 
-function openPhotoPicker() {
-    photoInput.value?.click();
+async function toggleAttendance(guest) {
+    savingAttendanceId.value = guest.id;
+    guestError.value = '';
+
+    try {
+        const data = await requestApi(`/api/events/${props.event.id}/guests/${guest.id}/attendance`, {
+            method: 'PATCH',
+            body: { attended: !guest.attended_at },
+        });
+        guest.attended_at = data.guest.attended_at;
+    } catch (error) {
+        guestError.value = error.message;
+        notify.error('No fue posible registrar la asistencia', error.message);
+    } finally {
+        savingAttendanceId.value = null;
+    }
 }
 
-function addPhotos(event) {
-    const selectedFiles = Array.from(event.target.files ?? []);
+async function assignSeatsAutomatically() {
+    isAssigningSeats.value = true;
 
-    for (const file of selectedFiles) {
-        photos.value.push({
-            id: `${file.name}-${file.lastModified}`,
-            name: file.name,
-            url: URL.createObjectURL(file),
-        });
+    try {
+        const result = await requestApi(`/api/events/${props.event.id}/seating-assistant`, { method: 'POST' });
+        await loadGuests();
+        notify.success('Acomodo terminado', `${result.assigned} ubicados · ${result.unassigned} sin lugar.`);
+    } catch (error) {
+        notify.error('No fue posible acomodar', error.message);
+    } finally {
+        isAssigningSeats.value = false;
     }
-
-    event.target.value = '';
 }
 </script>
 
@@ -493,6 +559,14 @@ function addPhotos(event) {
     <Head :title="`Detalles de ${event.name}`" />
 
     <AuthenticatedLayout>
+        <ConfirmDialog
+            :open="Boolean(guestPendingDeletion)"
+            title="Eliminar invitado"
+            :message="guestPendingDeletion ? `Se eliminará a «${guestPendingDeletion.name}». Su silla queda libre y su QR deja de funcionar.` : ''"
+            :loading="isDeletingGuest"
+            @confirm="deleteGuest"
+            @cancel="guestPendingDeletion = null"
+        />
         <div class="space-y-7">
             <Link href="/events" class="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-700">
                 <AppIcon name="arrow-left" :size="16" class="transition-transform duration-200 group-hover:-translate-x-0.5" />
@@ -518,6 +592,8 @@ function addPhotos(event) {
                     </div>
                 </div>
             </header>
+
+            <EventPhaseBanner :event="event" :guests="guests" />
 
             <section class="stagger-cards grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen del evento">
                 <article class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
@@ -545,8 +621,8 @@ function addPhotos(event) {
                     <span class="grid size-9 place-items-center rounded-lg bg-amber-50 text-amber-600">
                         <AppIcon name="wallet" :size="17" />
                     </span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Presupuesto</p>
-                    <p class="mt-1 text-lg font-bold text-slate-900">{{ formatCurrency(event.total_budget) }}</p>
+                    <p class="mt-3 text-sm font-medium text-slate-500">{{ permissions.viewBudget ? 'Presupuesto' : 'Plan' }}</p>
+                    <p class="mt-1 text-lg font-bold text-slate-900">{{ !permissions.viewBudget ? event.plan.name : Number(event.total_budget) > 0 ? formatCurrency(event.total_budget) : 'Sin definir' }}</p>
                 </article>
             </section>
 
@@ -556,11 +632,11 @@ function addPhotos(event) {
                         v-for="(tab, index) in tabs"
                         :key="tab"
                         :ref="(element) => { if (element) tabButtons[index] = element; }"
-                        :id="`event-tab-${index}`"
+                        :id="`event-tab-${tabIds[tab]}`"
                         type="button"
                         role="tab"
                         :aria-selected="activeTab === tab"
-                        :aria-controls="`event-tabpanel-${index}`"
+                        :aria-controls="`event-tabpanel-${tabIds[tab]}`"
                         :tabindex="activeTab === tab ? 0 : -1"
                         class="relative shrink-0 border-b-2 px-4 py-4 text-sm font-semibold transition-all duration-200"
                         :class="activeTab === tab ? 'border-blue-500 text-blue-600' : 'border-transparent text-slate-500 hover:-translate-y-px hover:text-slate-900'"
@@ -571,12 +647,20 @@ function addPhotos(event) {
 
                 <div class="p-5 sm:p-7">
                     <section v-if="activeTab === 'Salón'" id="event-tabpanel-1" class="animate-fade-in" role="tabpanel" aria-label="Salón" aria-labelledby="event-tab-1">
+                        <div v-if="permissions.useSeatingAssistant" class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4">
+                            <div><p class="text-sm font-bold text-slate-900">Asistente de acomodo</p><p class="text-sm text-slate-600">Sienta a los invitados sin lugar en las mesas de su categoría.</p></div>
+                            <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60" :disabled="isAssigningSeats" @click="assignSeatsAutomatically">
+                                <LoadingSpinner v-if="isAssigningSeats" :size="15" label="Acomodando" /><AppIcon v-else name="sparkles" :size="15" />
+                                {{ isAssigningSeats ? 'Acomodando…' : 'Acomodar automáticamente' }}
+                            </button>
+                        </div>
                         <TableCanvas
                             :key="event.id"
                             :event="event"
                             :tables="editableTables"
                             :spaces="editableSpaces"
                             :guests="guests"
+                            :read-only="!permissions.manageLayout"
                             @close="activeTab = 'Info'"
                             @tables-change="editableTables = $event"
                             @spaces-change="editableSpaces = $event"
@@ -588,7 +672,7 @@ function addPhotos(event) {
                     <section v-else-if="activeTab === 'Invitados'" id="event-tabpanel-0" class="animate-fade-in space-y-6" role="tabpanel" aria-label="Invitados" aria-labelledby="event-tab-0">
                         <div>
                             <h2 class="text-xl font-bold text-slate-950">Lista de invitados</h2>
-                            <p class="mt-1 text-sm text-slate-500">Agrega y organiza a las personas que asistirán.</p>
+                            <p class="mt-1 text-sm text-slate-500">{{ permissions.manageGuests ? 'Agrega y organiza a las personas que asistirán.' : permissions.checkIn ? 'Registra quién va llegando al evento.' : 'Consulta quién confirmó y quién asistió.' }}</p>
                         </div>
                         <div v-if="guestSuccess" class="animate-pop-in flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
                             <AppIcon name="check" :size="17" class="mt-0.5 shrink-0" />
@@ -598,13 +682,13 @@ function addPhotos(event) {
                             <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />
                             {{ guestError }}
                         </div>
-                        <div v-if="!guestCategories.length" class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        <div v-if="permissions.manageGuests && !guestCategories.length" class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                             <AppIcon name="alert-triangle" :size="17" class="mt-0.5 shrink-0" />
                             Agrega categorías de invitados a este evento antes de registrar invitados.
                         </div>
-                        <form class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto]" @submit.prevent="addGuest">
+                        <form v-if="permissions.manageGuests" class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto]" @submit.prevent="addGuest">
                             <label class="space-y-1.5 text-sm font-semibold text-slate-700">Nombre
-                                <input v-model="guestForm.name" required type="text" placeholder="Nombre del invitado" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                                <input id="guest-name" v-model="guestForm.name" required type="text" placeholder="Nombre del invitado" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
                             </label>
                             <label class="space-y-1.5 text-sm font-semibold text-slate-700">Correo
                                 <input v-model="guestForm.email" type="email" placeholder="correo@ejemplo.com (opcional)" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
@@ -617,9 +701,10 @@ function addPhotos(event) {
                             </label>
                             <button type="submit" :disabled="!guestCategories.length || isLoadingGuests || isAddingGuest" class="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0">
                                 <LoadingSpinner v-if="isAddingGuest" :size="15" label="Agregando invitado" />
-                                <AppIcon v-else name="plus" :size="15" />
-                                {{ isAddingGuest ? 'Agregando…' : 'Agregar' }}
+                                <AppIcon v-else :name="editingGuestId ? 'check' : 'plus'" :size="15" />
+                                {{ isAddingGuest ? 'Guardando…' : editingGuestId ? 'Guardar' : 'Agregar' }}
                             </button>
+                            <button v-if="editingGuestId" type="button" class="text-left text-sm font-bold text-slate-600 hover:text-slate-900 md:col-span-4" @click="cancelEdit">Cancelar edición</button>
                         </form>
                         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -653,11 +738,11 @@ function addPhotos(event) {
                         </div>
                         <div class="overflow-x-auto rounded-xl border border-slate-200">
                             <table class="w-full min-w-[600px] text-left text-sm">
-                                <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3 font-semibold">Nombre</th><th class="px-4 py-3 font-semibold">Correo</th><th class="px-4 py-3 font-semibold">Categoría</th><th class="px-4 py-3 font-semibold">Estatus</th><th class="px-4 py-3 font-semibold">Silla</th><th class="px-4 py-3 font-semibold">QR</th></tr></thead>
+                                <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3 font-semibold">Nombre</th><th class="px-4 py-3 font-semibold">Correo</th><th class="px-4 py-3 font-semibold">Categoría</th><th class="px-4 py-3 font-semibold">Estatus</th><th v-if="permissions.viewLayout" class="px-4 py-3 font-semibold">Silla</th><th v-if="showsAttendance" class="px-4 py-3 font-semibold">Asistencia</th><th class="px-4 py-3 font-semibold">QR</th></tr></thead>
                                 <tbody class="divide-y divide-slate-100">
-                                    <tr v-for="guest in filteredGuests" :key="guest.id" class="transition hover:bg-slate-50/70"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500"><span class="inline-flex items-center gap-2"><span v-if="guest.category" class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: guest.category.color || '#64748b' }"></span>{{ guest.category?.name ?? '—' }}</span></td><td class="px-4 py-3"><StatusBadge :status="guest.invitation_status ?? 'pending'" show-icon /></td><td class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td class="px-4 py-3"><div class="flex items-center gap-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button><button type="button" class="text-slate-400 transition hover:text-slate-700" aria-label="Copiar enlace de invitación" title="Copiar enlace" @click="copyText(guestInvitationUrl(guest), 'Enlace copiado', `Invitación de ${guest.name}`)"><AppIcon name="copy" :size="14" /></button></div></td></tr>
+                                    <tr v-for="guest in filteredGuests" :key="guest.id" class="transition hover:bg-slate-50/70"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500"><span class="inline-flex items-center gap-2"><span v-if="guest.category" class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: guest.category.color || '#64748b' }"></span>{{ guest.category?.name ?? '—' }}</span></td><td class="px-4 py-3"><StatusBadge :status="guest.invitation_status ?? 'pending'" show-icon /></td><td v-if="permissions.viewLayout" class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td v-if="showsAttendance" class="px-4 py-3"><button v-if="permissions.checkIn" type="button" class="min-h-10 rounded-lg border px-3 text-xs font-bold disabled:opacity-50" :class="guest.attended_at ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500'" :aria-pressed="Boolean(guest.attended_at)" :aria-label="`Asistencia de ${guest.name}`" :disabled="savingAttendanceId === guest.id" @click="toggleAttendance(guest)">{{ guest.attended_at ? '✓ Llegó' : 'Marcar llegada' }}</button><StatusBadge v-else :status="guest.attended_at ? 'success' : 'neutral'" :label="guest.attended_at ? 'Asistió' : 'Faltó'" show-icon /></td><td class="px-4 py-3"><div class="flex items-center gap-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button><button type="button" class="text-slate-400 transition hover:text-slate-700" aria-label="Copiar enlace de invitación" title="Copiar enlace" @click="copyText(guestInvitationUrl(guest), 'Enlace copiado', `Invitación de ${guest.name}`)"><AppIcon name="copy" :size="14" /></button><template v-if="permissions.manageGuests"><button type="button" class="text-slate-400 transition hover:text-blue-700" :aria-label="`Editar a ${guest.name}`" title="Editar" @click="editGuest(guest)"><AppIcon name="edit" :size="14" /></button><button type="button" class="text-slate-400 transition hover:text-rose-600" :aria-label="`Eliminar a ${guest.name}`" title="Eliminar" @click="guestPendingDeletion = guest"><AppIcon name="trash" :size="14" /></button></template></div></td></tr>
                                     <tr v-if="isLoadingGuests">
-                                        <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                        <td :colspan="guestColumns" class="px-4 py-10 text-center text-slate-500">
                                             <span class="inline-flex items-center gap-2">
                                                 <LoadingSpinner :size="16" label="Cargando invitados" />
                                                 Cargando invitados…
@@ -665,7 +750,7 @@ function addPhotos(event) {
                                         </td>
                                     </tr>
                                     <tr v-else-if="!filteredGuests.length">
-                                        <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+                                        <td :colspan="guestColumns" class="px-4 py-10 text-center text-slate-500">
                                             <span class="inline-flex items-center gap-2">
                                                 <AppIcon :name="guests.length ? 'search' : 'users'" :size="17" class="text-slate-400" />
                                                 {{ guests.length ? 'No hay invitados que coincidan con los filtros.' : 'Aún no hay invitados agregados.' }}
@@ -675,7 +760,7 @@ function addPhotos(event) {
                                 </tbody>
                             </table>
                         </div>
-                        <div class="mt-6 space-y-3">
+                        <div v-if="permissions.manageGuests" class="mt-6 space-y-3">
                             <div>
                                 <h3 class="text-base font-bold text-slate-900">Invitaciones por categoría</h3>
                                 <p class="mt-1 text-sm text-slate-500">Comparte el QR de una categoría con todo su grupo. Cada invitado podrá responder y aquí verás el avance.</p>
@@ -708,12 +793,12 @@ function addPhotos(event) {
                                 <h3 class="mt-1 text-lg font-bold text-slate-950">{{ selectedGuest.name }}</h3>
                                 <p class="mt-2 text-sm text-slate-500">La app Flutter puede leer este token o el invitado puede abrir su invitación pública.</p>
                                 <p class="mt-2 break-all font-mono text-xs text-slate-500">{{ selectedGuest.qr_token }}</p>
-                                <button v-if="selectedGuest.email" type="button" :disabled="isSendingInvitation" class="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0" @click="sendGuestInvitation">
+                                <button v-if="permissions.manageGuests && selectedGuest.email" type="button" :disabled="isSendingInvitation" class="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0" @click="sendGuestInvitation">
                                     <LoadingSpinner v-if="isSendingInvitation" :size="14" label="Enviando invitación" />
                                     <AppIcon v-else name="mail" :size="15" />
                                     {{ isSendingInvitation ? 'Enviando…' : 'Enviar invitación por correo' }}
                                 </button>
-                                <p v-else class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
+                                <p v-else-if="permissions.manageGuests" class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
                                     <AppIcon name="alert-triangle" :size="14" />
                                     Este invitado no tiene un correo registrado.
                                 </p>
@@ -757,7 +842,9 @@ function addPhotos(event) {
                             <h2 class="text-xl font-bold text-slate-950">Seguimiento de proveedores</h2>
                             <p class="mt-1 text-sm text-slate-500">Consulta fechas de entrega y datos de contacto.</p>
                         </div>
-                        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        <Link v-if="permissions.managePackages" :href="`/events/${event.id}/packages`" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700"><AppIcon name="plus" :size="15" /> Elegir paquetes</Link>
+                        <p v-if="!providerList.length" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Todavía no hay proveedores contratados.</p>
+                        <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                             <article v-for="provider in providerList" :key="provider.id" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                                 <div class="flex items-start justify-between gap-3">
                                     <div><p class="text-xs font-bold uppercase tracking-wide text-blue-600">{{ provider.category }}</p><h3 class="mt-1 font-bold text-slate-900">{{ provider.name }}</h3></div>
@@ -771,21 +858,8 @@ function addPhotos(event) {
                         </div>
                     </section>
 
-                    <section v-else-if="activeTab === 'Evento'" id="event-tabpanel-4" class="animate-fade-in space-y-5" role="tabpanel" aria-label="Álbum del evento" aria-labelledby="event-tab-4">
-                        <div class="flex flex-wrap items-center justify-between gap-4">
-                            <div><h2 class="text-xl font-bold text-slate-950">Álbum de fotos</h2><p class="mt-1 text-sm text-slate-500">Guarda los mejores momentos del evento.</p></div>
-                            <input ref="photoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" @change="addPhotos">
-                            <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98]" @click="openPhotoPicker">
-                                <AppIcon name="camera" :size="16" />
-                                Tomar foto
-                            </button>
-                        </div>
-                        <div v-if="photos.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                            <figure v-for="photo in photos" :key="photo.id" class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"><img :src="photo.url" :alt="photo.name" class="aspect-[4/3] w-full object-cover"><figcaption class="truncate px-3 py-2 text-sm text-slate-500">{{ photo.name }}</figcaption></figure>
-                        </div>
-                        <div v-else class="grid min-h-64 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center">
-                            <div><span class="mx-auto grid size-12 place-items-center rounded-xl bg-white text-slate-400 shadow-sm"><AppIcon name="image" :size="24" /></span><p class="mt-3 font-semibold text-slate-700">Aún no hay fotos</p><p class="mt-1 text-sm text-slate-500">Usa “Tomar foto” para comenzar el álbum.</p></div>
-                        </div>
+                    <section v-else-if="activeTab === 'Evento'" id="event-tabpanel-4" class="animate-fade-in" role="tabpanel" aria-label="Álbum del evento" aria-labelledby="event-tab-4">
+                        <EventAlbum :event-id="event.id" :can-upload="permissions.uploadPhotos" />
                     </section>
 
                     <section v-else id="event-tabpanel-5" class="animate-fade-in space-y-5" role="tabpanel" aria-label="Información del evento" aria-labelledby="event-tab-5">
@@ -797,6 +871,8 @@ function addPhotos(event) {
                             <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Identificador público</dt><dd class="mt-1 break-all font-semibold text-slate-900">{{ event.public_uuid }}</dd></div>
                         </dl>
                         <div class="rounded-xl border border-slate-200 p-4"><h3 class="text-sm font-semibold text-slate-700">Reglamento</h3><p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-500">{{ event.rules || 'No se ha agregado un reglamento.' }}</p></div>
+                        <EventSettingsForm v-if="permissions.update" :key="event.updated_at" :event="event" />
+                        <EventActivityLog v-if="permissions.viewActivityLog" :event-id="event.id" />
                     </section>
                 </div>
             </section>

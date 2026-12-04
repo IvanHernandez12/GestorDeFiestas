@@ -4,59 +4,100 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
+use App\Services\EventLifecycle;
+use App\Services\MercadoPagoSandbox;
+use App\Services\PlanUpgradeService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Throwable;
 
 class PlanController extends Controller
 {
     /**
-     * Muestra los planes disponibles y sus características.
+     * Muestra el catálogo de planes en relación con el evento en curso.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, EventLifecycle $lifecycle, PlanUpgradeService $upgrades): Response
     {
-        $featuresBySlug = [
-            'free' => ['1 evento activo', 'Hasta 50 invitados', 'Planeación y distribución de mesas'],
-            'basic' => ['Hasta 5 eventos', 'Hasta 200 invitados por evento', 'Planeación y distribución de mesas'],
-            'premium' => ['Eventos ilimitados', 'Hasta 1000 invitados por evento', 'Planeación y distribución de mesas'],
-        ];
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+        $event = $lifecycle->activeEventFor($user);
+        $currentPlan = $event?->effectivePlan() ?? Plan::free();
 
         return Inertia::render('Plans/Index', [
-            'plans' => Plan::query()
-                ->whereIn('slug', array_keys($featuresBySlug))
-                ->orderBy('price')
-                ->get()
-                ->map(fn (Plan $plan): array => [
+            'plans' => collect(config('business.plans'))->map(function (array $definition, string $slug) use ($event, $upgrades): array {
+                $plan = Plan::fromCatalog($slug);
+
+                return [
                     'id' => $plan->id,
                     'name' => $plan->name,
-                    'slug' => $plan->slug,
+                    'slug' => $slug,
                     'price' => (float) $plan->price,
                     'is_free' => $plan->is_free,
-                    'features' => $featuresBySlug[$plan->slug],
-                ]),
-            'currentPlanId' => $request->user()?->plan_id,
+                    'features' => $definition['features'],
+                    'can_upgrade' => $event !== null && $upgrades->upgradeError($event, $plan) === null,
+                    'amount_due' => $event === null ? (float) $plan->price : $upgrades->amountDue($event, $plan),
+                ];
+            })->values(),
+            'currentPlanId' => $currentPlan->id,
+            'activeEvent' => $event === null ? null : [
+                'id' => $event->id,
+                'name' => $event->name,
+                'phase_label' => $lifecycle->phaseFor($event)->label(),
+            ],
         ]);
     }
 
     /**
-     * Inicia la suscripción simulada para un plan de pago.
+     * Inicia la compra simulada para ampliar el plan del evento en curso.
      */
-    public function subscribe(Request $request, Plan $plan): RedirectResponse
+    public function subscribe(Request $request, Plan $plan, EventLifecycle $lifecycle, PlanUpgradeService $upgrades, MercadoPagoSandbox $sandbox): SymfonyResponse
     {
-        abort_unless($request->user() instanceof User, 401);
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
 
         if ($plan->is_free) {
             return back()->withErrors(['subscribe' => 'El plan Gratuito no requiere suscripción.']);
         }
 
-        if (! config('services.payments.simulation')) {
-            return back()->withErrors(['subscribe' => 'La suscripción de planes requiere PAYMENT_SIMULATION=true.']);
+        $event = $lifecycle->activeEventFor($user);
+        $error = $event === null ? 'Crea un evento antes de ampliar su plan.' : $upgrades->upgradeError($event, $plan);
+
+        if ($error !== null) {
+            return back()->withErrors(['subscribe' => $error]);
         }
 
-        return to_route('payments.simulate', [
-            'type' => 'plan',
-            'id' => $plan->id,
-        ]);
+        if (config('services.payments.simulation')) {
+            return to_route('payments.simulate', [
+                'type' => 'plan',
+                'id' => $plan->id,
+            ]);
+        }
+
+        if (! $sandbox->isConfigured()) {
+            return back()->withErrors(['subscribe' => MercadoPagoSandbox::CONFIGURATION_MESSAGE]);
+        }
+
+        $purchase = $upgrades->createPending($user, $event, $plan);
+
+        try {
+            $preference = $sandbox->checkout(
+                $purchase->reference,
+                "plan-{$plan->id}",
+                "Plan {$plan->name} · {$event->name}",
+                sprintf('Precio de referencia: $%.2f MXN. Cobro Sandbox para auditoría: $1.00 MXN.', $purchase->amount),
+                ['event_id' => $event->id, 'plan_purchase_id' => $purchase->id],
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+            $purchase->delete();
+
+            return back()->withErrors(['subscribe' => 'No se pudo iniciar el pago de prueba. Inténtalo de nuevo.']);
+        }
+
+        $purchase->update(['mercadopago_preference_id' => $preference['id']]);
+
+        return Inertia::location($preference['url']);
     }
 }

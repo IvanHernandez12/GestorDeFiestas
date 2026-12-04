@@ -25,16 +25,7 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        $freePlan = Plan::query()->firstOrCreate(
-            ['slug' => 'free'],
-            [
-                'name' => 'Gratuito',
-                'price' => 0,
-                'max_events' => 1,
-                'max_guests' => 50,
-                'is_free' => true,
-            ],
-        );
+        $freePlan = Plan::free();
 
         User::query()->updateOrCreate(
             ['email' => 'ivanhernandezhinojosa@gmail.com'],
