@@ -7,7 +7,7 @@
  *
  * @creado 14/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Recomienda paquetes y guarda la selección de proveedores de un evento.
  */
@@ -37,6 +37,7 @@ class EventPackageController extends Controller
         return response()->json([
             'available_budget' => $availableBudget,
             'packages' => $budgetService->suggestPackage($event),
+            'providers' => $budgetService->availableProviders($event),
         ]);
     }
 }

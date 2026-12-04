@@ -7,7 +7,7 @@
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Evita que mesas y espacios se encimen en el plano y acomoda los que no tienen lugar.
  */
@@ -17,6 +17,8 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\EventSpace;
 use App\Models\Table;
+use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,6 +39,9 @@ class FloorPlanService
     public const SEAT_MARGIN = 29;
 
     public const GAP = 2;
+
+    /** @var list<string> */
+    public const TEMPLATES = ['banquet', 'aisle', 'horseshoe', 'dance_floor'];
 
     /**
      * @throws ValidationException cuando el elemento chocaría con otro ya colocado.
@@ -88,11 +93,7 @@ class FloorPlanService
 
             $items = [
                 ...$event->eventSpaces()->orderBy('id')->get()->all(),
-                ...$event->tables()->with('guestCategory')->get()
-                    ->sortBy([
-                        fn (Table $first, Table $second): int => ($first->guestCategory?->priority ?? PHP_INT_MAX) <=> ($second->guestCategory?->priority ?? PHP_INT_MAX),
-                        fn (Table $first, Table $second): int => $first->table_number <=> $second->table_number,
-                    ])->all(),
+                ...$this->byPriority($event),
             ];
             $accepted = [];
             $pending = [];
@@ -123,6 +124,254 @@ class FloorPlanService
 
             return $moved;
         });
+    }
+
+    /**
+     * Deja el plano exactamente como se recibe: sirve para mover en grupo, deshacer y rehacer.
+     * Solo los elementos que cambian deben quedar libres de choques.
+     *
+     * @param  list<array<string, mixed>>  $tables
+     * @param  list<array<string, mixed>>  $spaces
+     * @param  list<array<string, mixed>>  $guests
+     *
+     * @throws ValidationException
+     */
+    public function replace(Event $event, array $tables, array $spaces, array $guests): void
+    {
+        DB::transaction(function () use ($event, $tables, $spaces, $guests): void {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            $changed = [
+                ...$this->syncItems($event->tables()->get(), $tables, fn (): Table => $event->tables()->make(), 'table_number'),
+                ...$this->syncItems($event->eventSpaces()->get(), $spaces, fn (): EventSpace => $event->eventSpaces()->make(), null),
+            ];
+
+            foreach ($changed as $item) {
+                $this->assertFree($event, $item);
+            }
+
+            $this->seat($event, $guests);
+        });
+    }
+
+    /**
+     * Reacomoda todas las mesas según una plantilla. Los espacios se respetan.
+     *
+     * @throws ValidationException
+     */
+    public function applyTemplate(Event $event, string $template): void
+    {
+        DB::transaction(function () use ($event, $template): void {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            $tables = $this->byPriority($event);
+
+            if ($tables === []) {
+                throw ValidationException::withMessages(['template' => 'Agrega mesas antes de aplicar una plantilla.']);
+            }
+
+            $halfWidth = max(array_map(fn (Table $table): float => $this->box($table)['halfWidth'], $tables));
+            $halfHeight = max(array_map(fn (Table $table): float => $this->box($table)['halfHeight'], $tables));
+
+            if ($template === 'dance_floor') {
+                $this->centerDanceFloor($event, $halfHeight);
+            }
+
+            $obstacles = $event->eventSpaces()->get()
+                ->filter(fn (EventSpace $space): bool => $this->isPlaced($space))
+                ->map(fn (EventSpace $space): array => $this->box($space))
+                ->values()
+                ->all();
+            $slots = $this->slots($template, count($tables), $halfWidth, $halfHeight);
+
+            foreach ($tables as $table) {
+                $box = $this->box($table);
+                $spot = null;
+
+                while ($spot === null && $slots !== []) {
+                    [$x, $y] = array_shift($slots);
+
+                    if ($this->fits([...$box, 'x' => $x, 'y' => $y], $obstacles)) {
+                        $spot = [$x, $y];
+                    }
+                }
+
+                $spot ??= $this->findSpot($box, $obstacles);
+
+                if ($spot === null) {
+                    throw ValidationException::withMessages(['template' => 'La plantilla no cabe en el plano con los espacios actuales.']);
+                }
+
+                $table->update(['position_x' => $spot[0], 'position_y' => $spot[1]]);
+                $obstacles[] = $this->box($table);
+            }
+        });
+    }
+
+    /**
+     * Posiciones candidatas de una plantilla, ordenadas de mayor a menor prioridad.
+     *
+     * @return list<array{0: float, 1: float}>
+     */
+    private function slots(string $template, int $count, float $halfWidth, float $halfHeight): array
+    {
+        $pitchX = 2 * $halfWidth + 12;
+        $pitchY = 2 * $halfHeight + 12;
+        $center = self::CANVAS_WIDTH / 2;
+        $maxRows = max(1, (int) floor((self::MAX_HEIGHT - self::TOP) / $pitchY));
+        $rowY = fn (int $row): float => self::TOP + $halfHeight + 4 + $row * $pitchY;
+        $spread = function (float $from, float $to) use ($pitchX): array {
+            $columns = max(1, (int) floor(($to - $from + 12) / $pitchX));
+            $start = ($from + $to) / 2 - ($columns - 1) * $pitchX / 2;
+
+            return array_map(fn (int $column): float => round($start + $column * $pitchX, 2), range(0, $columns - 1));
+        };
+        $slots = [];
+
+        if ($template === 'horseshoe') {
+            $depth = max(3, (int) ceil($count / 4));
+
+            for ($ring = 0; $ring < 2; $ring++) {
+                $left = round(8 + $halfWidth + $ring * $pitchX, 2);
+                $right = self::CANVAS_WIDTH - $left;
+                $bottom = max(1, min($maxRows - 1, $depth - $ring));
+
+                for ($row = 0; $row < $bottom; $row++) {
+                    array_push($slots, [$left, $rowY($row)], [$right, $rowY($row)]);
+                }
+
+                foreach ($spread($left - $halfWidth, $right + $halfWidth) as $x) {
+                    $slots[] = [$x, $rowY($bottom)];
+                }
+            }
+
+            return $slots;
+        }
+
+        $columns = $template === 'aisle'
+            ? [...$spread(8, $center - 60), ...$spread($center + 60, self::CANVAS_WIDTH - 8)]
+            : $spread(8, self::CANVAS_WIDTH - 8);
+        usort($columns, fn (float $first, float $second): int => abs($first - $center) <=> abs($second - $center));
+
+        for ($row = 0; $row < $maxRows; $row++) {
+            foreach ($columns as $x) {
+                $slots[] = [$x, $rowY($row)];
+            }
+        }
+
+        return $slots;
+    }
+
+    /** Coloca la pista al centro, dejando una fila de mesas entre ella y el escenario. */
+    private function centerDanceFloor(Event $event, float $tableHalfHeight): void
+    {
+        $floor = $event->eventSpaces()->where('type', 'dance_floor')->orderBy('id')->first()
+            ?? $event->eventSpaces()->make(['name' => 'Pista de baile', 'type' => 'dance_floor', 'width' => 260, 'height' => 180]);
+        $floor->fill([
+            'position_x' => self::CANVAS_WIDTH / 2,
+            'position_y' => self::TOP + 2 * $tableHalfHeight + 20 + $floor->height / 2,
+        ]);
+
+        $blocker = $this->blocker($this->box($floor), $event->eventSpaces()->get()
+            ->reject(fn (EventSpace $space): bool => $space->id === $floor->id || ! $this->isPlaced($space))
+            ->map(fn (EventSpace $space): array => $this->box($space))
+            ->values()
+            ->all());
+
+        if ($blocker !== null) {
+            throw ValidationException::withMessages(['template' => "Mueve {$blocker['label']}: ocupa el centro de la pista."]);
+        }
+
+        $floor->save();
+    }
+
+    /**
+     * @param  Collection<int, covariant Table|EventSpace>  $current
+     * @param  list<array<string, mixed>>  $wanted
+     * @return list<Table|EventSpace> Elementos nuevos o con geometría distinta.
+     */
+    private function syncItems(Collection $current, array $wanted, Closure $make, ?string $naturalKey): array
+    {
+        $remaining = $current->keyBy('id');
+        $matches = [];
+
+        foreach ($wanted as $index => $data) {
+            $match = $remaining->get($data['id'] ?? 0)
+                ?? ($naturalKey === null ? null : $remaining->firstWhere($naturalKey, $data[$naturalKey]));
+
+            if ($match !== null) {
+                $remaining->forget($match->id);
+                $matches[$index] = $match;
+            }
+        }
+
+        foreach ($remaining as $obsolete) {
+            if ($obsolete instanceof Table) {
+                $obsolete->guests()->update(['table_id' => null, 'seat_number' => null]);
+            }
+
+            $obsolete->delete();
+        }
+
+        $changed = [];
+
+        foreach ($wanted as $index => $data) {
+            $item = $matches[$index] ?? $make();
+            unset($data['id']);
+            $item->fill($data);
+
+            if (! $item->exists || $item->isDirty(['position_x', 'position_y', 'width', 'height'])) {
+                $changed[] = $item;
+            }
+
+            $item->save();
+        }
+
+        return $changed;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $assignments
+     */
+    private function seat(Event $event, array $assignments): void
+    {
+        $tables = $event->tables()->get()->keyBy('table_number');
+        $tables->each(fn (Table $table) => $table->guests()
+            ->where('seat_number', '>', $table->capacity)
+            ->update(['table_id' => null, 'seat_number' => null]));
+
+        if ($assignments === []) {
+            return;
+        }
+
+        $event->guests()->whereKey(array_column($assignments, 'id'))->update(['table_id' => null, 'seat_number' => null]);
+
+        foreach ($assignments as $assignment) {
+            $table = $tables->get($assignment['table_number'] ?? 0);
+            $seat = $assignment['seat_number'] ?? null;
+
+            if ($table === null || $seat === null) {
+                continue;
+            }
+
+            if ($seat > $table->capacity || $table->guests()->where('seat_number', $seat)->exists()) {
+                throw ValidationException::withMessages(['guests' => "La silla {$seat} de la mesa {$table->table_number} no está disponible."]);
+            }
+
+            $event->guests()->whereKey($assignment['id'])->update(['table_id' => $table->id, 'seat_number' => $seat]);
+        }
+    }
+
+    /** @return list<Table> */
+    private function byPriority(Event $event): array
+    {
+        return $event->tables()->with('guestCategory')->get()
+            ->sortBy([
+                fn (Table $first, Table $second): int => ($first->guestCategory?->priority ?? PHP_INT_MAX) <=> ($second->guestCategory?->priority ?? PHP_INT_MAX),
+                fn (Table $first, Table $second): int => $first->table_number <=> $second->table_number,
+            ])
+            ->values()
+            ->all();
     }
 
     private function isPlaced(Table|EventSpace $item): bool

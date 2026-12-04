@@ -7,7 +7,7 @@
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Calcula el presupuesto disponible y sugiere paquetes del catálogo.
  */
@@ -37,6 +37,31 @@ class BudgetService
     }
 
     /**
+     * Lista los proveedores disponibles, con el descuento del plan ya aplicado.
+     *
+     * @return Collection<int, Provider>
+     */
+    public function availableProviders(Event $event): Collection
+    {
+        $factor = (100 - $this->discountPercent($event)) / 100;
+
+        return Provider::query()
+            ->available()
+            ->whereNotNull('price')
+            ->orderBy('category')
+            ->orderBy('price')
+            ->get(['id', 'name', 'category', 'price', 'capacity', 'contact_info', 'description'])
+            ->each(function (Provider $provider) use ($factor): void {
+                $provider->price = round((float) $provider->price * $factor, 2);
+            });
+    }
+
+    private function discountPercent(Event $event): int
+    {
+        return $event->effectivePlan()->hasModule('discounts') ? (int) config('business.provider_discount_percent') : 0;
+    }
+
+    /**
      * Busca paquetes de catálogo de la misma categoría que quepan en el presupuesto,
      * con el descuento del plan ya aplicado.
      *
@@ -45,13 +70,11 @@ class BudgetService
     public function suggestPackage(Event $event): Collection
     {
         $availableBudget = $this->calculateAvailableBudget($event);
-        $discount = $event->effectivePlan()->hasModule('discounts')
-            ? (int) config('business.provider_discount_percent')
-            : 0;
+        $discount = $this->discountPercent($event);
         $factor = (100 - $discount) / 100;
 
         $packages = Package::query()
-            ->with('providers')
+            ->with(['providers' => fn ($query) => $query->available()])
             ->whereNull('event_id')
             ->where('category', $event->category)
             ->where('estimated_price', '<=', round($availableBudget / $factor, 2))

@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 03/diciembre/2026
  * @descripción Permite revisar y confirmar paquetes recomendados de proveedores.
  */
 
@@ -23,6 +23,7 @@ const props = defineProps({
 });
 
 const packages = ref([]);
+const providers = ref([]);
 const availableBudget = ref(0);
 const isLoading = ref(true);
 const confirmingPackageId = ref(null);
@@ -54,6 +55,13 @@ function packageTotal(packageOption) {
 
     return totalInCents / 100;
 }
+
+const visibleProviders = computed(() => {
+    const query = packageSearch.value.trim().toLowerCase();
+
+    return providers.value.filter((provider) => !query
+        || [provider.name, provider.category, provider.description].filter(Boolean).some((value) => value.toLowerCase().includes(query)));
+});
 
 const visiblePackages = computed(() => {
     const query = packageSearch.value.trim().toLowerCase();
@@ -115,6 +123,7 @@ async function loadPackages() {
 
         const responseData = await response.json();
         availableBudget.value = Number(responseData.available_budget ?? 0);
+        providers.value = responseData.providers ?? [];
         packages.value = (responseData.packages ?? []).map((packageOption) => ({
             ...packageOption,
             selectedProviderIds: packageOption.providers.map((provider) => provider.id),
@@ -219,7 +228,7 @@ onMounted(loadPackages);
                 {{ errorMessage }}
             </div>
 
-            <div v-if="!isLoading && packages.length" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div v-if="!isLoading && (packages.length || providers.length)" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="relative">
                     <AppIcon name="search" :size="16" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input v-model="packageSearch" type="search" placeholder="Buscar paquete o proveedor…" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
@@ -295,6 +304,25 @@ onMounted(loadPackages);
                 <h2 class="mt-4 text-lg font-bold text-slate-950">Aún no hay paquetes recomendados</h2>
                 <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">{{ Number(event.total_budget) > 0 ? `No encontramos paquetes de ${event.category} dentro de tu presupuesto disponible. Puedes volver a tu evento y ajustarlo.` : 'Primero define el presupuesto en la pestaña «Info» de tu evento para ver recomendaciones.' }}</p>
                 <Link :href="`/events/${event.id}`" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mi evento</Link>
+            </section>
+
+            <section v-if="!isLoading && providers.length" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="providers-title">
+                <h2 id="providers-title" class="text-lg font-bold text-slate-950">Proveedores disponibles</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ visibleProviders.length }} de {{ providers.length }}. Contáctalos directamente; el pago en línea es por paquete.</p>
+                <ul class="mt-4 grid gap-3 md:grid-cols-2">
+                    <li v-for="provider in visibleProviders" :key="provider.id" class="rounded-2xl border border-slate-100 p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold uppercase tracking-wide text-blue-600">{{ provider.category }}</p>
+                                <p class="mt-0.5 font-semibold text-slate-900">{{ provider.name }}</p>
+                            </div>
+                            <p class="shrink-0 text-sm font-bold text-slate-800">{{ formatCurrency(provider.price) }}</p>
+                        </div>
+                        <p v-if="provider.description" class="mt-2 text-sm text-slate-600">{{ provider.description }}</p>
+                        <p class="mt-2 text-xs text-slate-500"><template v-if="provider.capacity">Hasta {{ provider.capacity }} personas · </template>{{ provider.contact_info || 'Sin contacto registrado' }}</p>
+                        <p v-if="Number(provider.price) > availableBudget" class="mt-1 text-xs font-semibold text-rose-600">Supera tu presupuesto disponible</p>
+                    </li>
+                </ul>
             </section>
         </div>
     </AuthenticatedLayout>

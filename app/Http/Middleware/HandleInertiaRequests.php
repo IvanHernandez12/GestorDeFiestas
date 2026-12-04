@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Comparte datos globales y configura las respuestas Inertia.
  */
@@ -51,7 +51,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user()?->only('id', 'name', 'email'),
+                'user' => $request->user()?->only('id', 'name', 'email', 'role'),
             ],
             'activeEvent' => function () use ($request): ?array {
                 $user = $request->user();

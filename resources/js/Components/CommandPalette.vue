@@ -20,8 +20,15 @@ const actions = [
 
 const availableActions = computed(() => {
     const event = page.props.activeEvent;
+    const role = page.props.auth?.user?.role;
+    const roleActions = {
+        superadmin: [{ label: 'Usuarios y proveedores', description: 'Administrar cuentas', href: '/admin/users', icon: 'users', group: 'Navegar', keywords: 'admin superadministrador proveedores' }],
+        provider: [{ label: 'Mi ficha', description: 'Editar mis datos de proveedor', href: '/provider/profile', icon: 'building', group: 'Navegar', keywords: 'proveedor perfil precio' }],
+    };
+    const organizerPaths = ['/events', '/events/create', '/plans'];
+    const allowed = [...(roleActions[role] ?? []), ...actions.filter((action) => role !== 'provider' || !organizerPaths.includes(action.href))];
 
-    return actions.map((action) => (event && action.href === '/events/create'
+    return allowed.map((action) => (event && action.href === '/events/create'
         ? { ...action, label: 'Mi evento en curso', description: event.name, href: `/events/${event.id}`, icon: 'ticket', keywords: 'actual evento' }
         : action));
 });

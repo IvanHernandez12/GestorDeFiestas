@@ -7,17 +7,20 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Define las rutas web de autenticación y administración de eventos.
  */
 
+use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\EventInsightController;
+use App\Http\Controllers\EventLayoutController;
 use App\Http\Controllers\EventPhotoController;
 use App\Http\Controllers\EventSpaceController;
 use App\Http\Controllers\EventWebController;
 use App\Http\Controllers\PaymentSimulationController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\ProviderProfileController;
 use App\Http\Controllers\PublicGuestController;
 use App\Http\Controllers\WebAuthController;
 use Illuminate\Support\Facades\Route;
@@ -49,8 +52,21 @@ Route::middleware('guest')->group(function (): void {
         ->name('login.store');
 });
 
-Route::middleware('auth')->group(function (): void {
-    Route::post('/logout', [WebAuthController::class, 'destroy'])->name('logout');
+Route::post('/logout', [WebAuthController::class, 'destroy'])->middleware('auth')->name('logout');
+
+Route::middleware(['auth', 'role:superadmin'])->prefix('admin')->controller(AdminUserController::class)->group(function (): void {
+    Route::get('/users', 'index')->name('admin.users.index');
+    Route::post('/users', 'store')->name('admin.users.store');
+    Route::patch('/users/{user}', 'update')->whereNumber('user')->name('admin.users.update');
+    Route::patch('/providers/{provider}', 'updateProvider')->whereNumber('provider')->name('admin.providers.update');
+});
+
+Route::middleware(['auth', 'role:provider'])->controller(ProviderProfileController::class)->group(function (): void {
+    Route::get('/provider/profile', 'edit')->name('provider.profile.edit');
+    Route::patch('/provider/profile', 'update')->name('provider.profile.update');
+});
+
+Route::middleware(['auth', 'role:organizer,superadmin'])->group(function (): void {
     Route::get('/events', [EventWebController::class, 'index'])->name('web.events.index');
     Route::get('/events/create', [EventWebController::class, 'create'])->name('web.events.create');
     Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
@@ -84,6 +100,12 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/events/{eventId}/tables', [EventWebController::class, 'storeTable'])
         ->whereNumber('eventId')
         ->name('web.events.tables.store');
+    Route::put('/events/{eventId}/layout', [EventLayoutController::class, 'update'])
+        ->whereNumber('eventId')
+        ->name('web.events.layout.update');
+    Route::post('/events/{eventId}/layout/template', [EventLayoutController::class, 'applyTemplate'])
+        ->whereNumber('eventId')
+        ->name('web.events.layout.template');
     Route::post('/events/{eventId}/layout/arrange', [EventWebController::class, 'arrangeLayout'])
         ->whereNumber('eventId')
         ->name('web.events.layout.arrange');

@@ -512,12 +512,10 @@ async function sendGuestInvitation() {
     }
 }
 
-function updateGuestSeat(updatedGuest) {
-    const index = guests.value.findIndex((guest) => guest.id === updatedGuest.id);
+function updateGuestSeats(seats) {
+    const byId = new Map(seats.map((seat) => [seat.id, seat]));
 
-    if (index !== -1) {
-        guests.value[index] = updatedGuest;
-    }
+    guests.value = guests.value.map((guest) => (byId.has(guest.id) ? { ...guest, ...byId.get(guest.id), table: undefined } : guest));
 }
 
 onMounted(loadGuests);
@@ -664,7 +662,7 @@ async function assignSeatsAutomatically() {
                             @close="activeTab = 'Info'"
                             @tables-change="editableTables = $event"
                             @spaces-change="editableSpaces = $event"
-                            @guest-seat-change="updateGuestSeat"
+                            @guest-seats="updateGuestSeats"
                             @guests-refresh="loadGuests"
                         />
                     </section>

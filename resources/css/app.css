@@ -480,3 +480,8 @@
 .fade-leave-to {
     opacity: 0;
 }
+
+/* Pantalla completa del plano cuando el navegador no la concede. */
+.is-canvas-fullscreen :is(header, footer) {
+    visibility: hidden;
+}

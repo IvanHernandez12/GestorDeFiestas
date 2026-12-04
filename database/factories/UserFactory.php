@@ -7,13 +7,14 @@
  *
  * @creado 24/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Genera datos de prueba mediante la fábrica UserFactory.
  */
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -43,6 +44,16 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    public function superAdmin(): static
+    {
+        return $this->state(['role' => UserRole::SuperAdmin]);
+    }
+
+    public function provider(): static
+    {
+        return $this->state(['role' => UserRole::Provider]);
     }
 
     /**

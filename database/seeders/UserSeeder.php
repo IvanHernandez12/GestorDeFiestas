@@ -7,13 +7,14 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Crea el usuario de prueba vinculado al plan gratuito.
  */
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -33,6 +34,7 @@ class UserSeeder extends Seeder
                 'plan_id' => $freePlan->id,
                 'name' => 'Administrador Bigbitbyte',
                 'password' => 'kipmm079',
+                'role' => UserRole::SuperAdmin,
             ],
         );
     }

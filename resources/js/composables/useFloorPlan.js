@@ -2,15 +2,17 @@
  * @empresa Bigbitbyte
  * @autor Claude AI
  * @creado 02/diciembre/2026
- * @modificado 02/diciembre/2026
- * @descripción Geometría de colisiones del plano. Debe coincidir con app/Services/FloorPlanService.php.
+ * @modificado 03/diciembre/2026
+ * @descripción Geometría de colisiones, rejilla y guías del plano. Debe coincidir con app/Services/FloorPlanService.php.
  */
 
 export const CANVAS_WIDTH = 900;
 export const MAX_HEIGHT = 3000;
 export const TOP = 104;
+export const GRID = 10;
 const SEAT_MARGIN = 29;
 const GAP = 2;
+const GUIDE_DISTANCE = 6;
 
 export function boxOf(item, isTable, x = item.x, y = item.y) {
     const margin = isTable ? SEAT_MARGIN : 0;
@@ -31,47 +33,74 @@ export function findBlocker(box, others) {
 }
 
 /**
- * Devuelve la posición más cercana a la deseada sin encimar otros elementos:
+ * Calcula cuánto puede desplazarse un grupo sin encimar a los demás ni salir del plano:
  * avanza hasta tocar el obstáculo y permite deslizarse sobre cada eje.
  */
-export function resolveDrag(box, wanted, others, height) {
-    const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
+export function resolveMove(moving, wanted, others, height) {
+    const movingKeys = new Set(moving.map((box) => box.key));
+    const fixed = others.filter((box) => !movingKeys.has(box.key));
+    const limit = (value, minimum, maximum) => Math.max(Math.min(minimum, 0), Math.min(Math.max(maximum, 0), value));
     const target = {
-        x: clamp(wanted.x, box.halfWidth, CANVAS_WIDTH - box.halfWidth),
-        y: clamp(wanted.y, TOP + box.halfHeight, height - box.halfHeight),
+        x: limit(wanted.x, Math.max(...moving.map((box) => box.halfWidth - box.x)), Math.min(...moving.map((box) => CANVAS_WIDTH - box.halfWidth - box.x))),
+        y: limit(wanted.y, Math.max(...moving.map((box) => TOP + box.halfHeight - box.y)), Math.min(...moving.map((box) => height - box.halfHeight - box.y))),
     };
-    const blocker = findBlocker({ ...box, ...target }, others);
+    const blockerAt = (delta) => {
+        for (const box of moving) {
+            const blocker = findBlocker({ ...box, x: box.x + delta.x, y: box.y + delta.y }, fixed);
+
+            if (blocker) {
+                return blocker;
+            }
+        }
+
+        return null;
+    };
+    const blocker = blockerAt(target);
 
     // Un elemento que ya estaba encimado debe poder salir libremente.
-    if (!blocker || findBlocker(box, others)) {
+    if (!blocker || blockerAt({ x: 0, y: 0 })) {
         return { ...target, blocker: null };
     }
 
-    const position = { x: box.x, y: box.y };
+    const delta = { x: 0, y: 0 };
 
     for (const axis of ['x', 'y']) {
-        let reached = 0;
-        let limit = 1;
-        const start = position[axis];
-
-        if (!findBlocker({ ...box, ...position, [axis]: target[axis] }, others)) {
-            position[axis] = target[axis];
+        if (!blockerAt({ ...delta, [axis]: target[axis] })) {
+            delta[axis] = target[axis];
 
             continue;
         }
 
-        for (let step = 0; step < 8; step++) {
-            const middle = (reached + limit) / 2;
+        let reached = 0;
+        let ceiling = 1;
 
-            if (findBlocker({ ...box, ...position, [axis]: start + (target[axis] - start) * middle }, others)) {
-                limit = middle;
+        for (let step = 0; step < 8; step++) {
+            const middle = (reached + ceiling) / 2;
+
+            if (blockerAt({ ...delta, [axis]: target[axis] * middle })) {
+                ceiling = middle;
             } else {
                 reached = middle;
             }
         }
 
-        position[axis] = start + (target[axis] - start) * reached;
+        delta[axis] = target[axis] * reached;
     }
 
-    return { ...position, blocker: blocker.key };
+    return { ...delta, blocker: blocker.key };
+}
+
+export function snapToGrid(position) {
+    return { x: Math.round(position.x / GRID) * GRID, y: Math.round(position.y / GRID) * GRID };
+}
+
+/** Atrae el centro hacia el de otro elemento cercano o hacia el eje central del salón. */
+export function alignToGuides(position, others) {
+    const nearest = (value, candidates) => candidates
+        .filter((candidate) => Math.abs(candidate - value) <= GUIDE_DISTANCE)
+        .sort((first, second) => Math.abs(first - value) - Math.abs(second - value))[0];
+    const x = nearest(position.x, [CANVAS_WIDTH / 2, ...others.map((box) => box.x)]);
+    const y = nearest(position.y, others.map((box) => box.y));
+
+    return { x: x ?? position.x, y: y ?? position.y, guideX: x ?? null, guideY: y ?? null };
 }

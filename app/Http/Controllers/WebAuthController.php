@@ -7,13 +7,15 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 03/diciembre/2026
  *
  * @descripción Gestiona el inicio y cierre de sesión web.
  */
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,13 +50,22 @@ class WebAuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials)) {
+        if (! Auth::attempt([...$credentials, 'is_active' => true])) {
             return back()
                 ->withErrors(['email' => 'Las credenciales no son válidas.'])
                 ->onlyInput('email');
         }
 
         $request->session()->regenerate();
+
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        if ($user->role !== UserRole::Organizer) {
+            $request->session()->forget('url.intended');
+
+            return redirect($user->role->homePath());
+        }
 
         return redirect()->intended(route('web.events.index'));
     }
