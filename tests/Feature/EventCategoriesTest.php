@@ -14,7 +14,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Event;
 use App\Models\Plan;
 use App\Models\User;
 use App\Models\Venue;
@@ -25,20 +24,13 @@ class EventCategoriesTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        config(['business.plans.free.max_guests' => 100]);
-    }
-
     public function test_valid_priorities_are_saved_with_event_categories(): void
     {
         $plan = Plan::query()->create([
             'name' => 'Gratuito',
             'slug' => 'free',
             'price' => 0,
-            'modules' => ['guests', 'layout', 'budget', 'providers'],
+            'max_events' => 1,
             'max_guests' => 50,
             'is_free' => true,
         ]);
@@ -54,7 +46,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Evento con prioridades',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -95,7 +86,7 @@ class EventCategoriesTest extends TestCase
             'name' => 'Gratuito',
             'slug' => 'free',
             'price' => 0,
-            'modules' => ['guests', 'layout', 'budget', 'providers'],
+            'max_events' => 1,
             'max_guests' => 50,
             'is_free' => true,
         ]);
@@ -111,7 +102,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Boda de Prueba',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -151,7 +141,7 @@ class EventCategoriesTest extends TestCase
             'name' => 'Gratuito',
             'slug' => 'free',
             'price' => 0,
-            'modules' => ['guests', 'layout', 'budget', 'providers'],
+            'max_events' => 1,
             'max_guests' => 50,
             'is_free' => true,
         ]);
@@ -168,7 +158,6 @@ class EventCategoriesTest extends TestCase
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/api/events', [
-                'date_confirmed' => true,
                 'name' => 'Boda de Prueba',
                 'category' => 'Boda',
                 'event_date' => '2027-05-10',
@@ -208,7 +197,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $coloredResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Evento con color',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -238,10 +226,9 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $standardResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Evento sin categorías personalizadas',
             'category' => 'Cumpleaños',
-            'event_date' => '2027-05-15',
+            'event_date' => '2027-06-15',
             'guest_count' => 15,
             'total_budget' => 30000,
             'venue_id' => $venue->id,
@@ -259,7 +246,7 @@ class EventCategoriesTest extends TestCase
             'name' => 'Premium',
             'slug' => 'premium',
             'price' => 699,
-            'modules' => ['guests', 'layout', 'budget', 'providers'],
+            'max_events' => null,
             'max_guests' => 1000,
             'is_free' => false,
         ]);
@@ -275,7 +262,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Demasiadas categorías',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -294,7 +280,6 @@ class EventCategoriesTest extends TestCase
             ->assertJsonValidationErrors('guest_categories');
 
         $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Color inválido',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -308,7 +293,6 @@ class EventCategoriesTest extends TestCase
             ->assertJsonValidationErrors('guest_categories.0.color');
 
         $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Categoría vacía',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -322,7 +306,6 @@ class EventCategoriesTest extends TestCase
             ->assertJsonValidationErrors('guest_categories.0.guest_count');
 
         $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Nombres repetidos',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -337,7 +320,6 @@ class EventCategoriesTest extends TestCase
             ->assertJsonValidationErrors('guest_categories.1.name');
 
         $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Colores repetidos',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -366,7 +348,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Evento colores únicos',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -399,7 +380,6 @@ class EventCategoriesTest extends TestCase
         ]);
 
         $createResponse = $this->actingAs($user, 'sanctum')->postJson('/api/events', [
-            'date_confirmed' => true,
             'name' => 'Evento con Categoría General',
             'category' => 'Boda',
             'event_date' => '2027-05-10',
@@ -410,7 +390,6 @@ class EventCategoriesTest extends TestCase
         ])->assertCreated();
 
         $eventId = $createResponse->json('id');
-        Event::query()->findOrFail($eventId)->update(['plan_id' => Plan::fromCatalog('basic')->id]);
 
         $this->actingAs($user)
             ->get("/events/{$eventId}")

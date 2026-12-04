@@ -3,30 +3,28 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 24/noviembre/2026
  * @descripción Muestra el dashboard con los eventos del organizador.
  */
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
+import LoadingSpinner from '../../Components/LoadingSpinner.vue';
+import ConfirmDialog from '../../Components/ConfirmDialog.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import AnimatedNumber from '../../Components/AnimatedNumber.vue';
+import { notify } from '../../composables/useToast';
 
 const props = defineProps({
     events: {
         type: Array,
         default: () => [],
     },
-    pastEvents: {
-        type: Array,
-        default: () => [],
-    },
 });
-const page = usePage();
-const activeEvent = computed(() => page.props.activeEvent ?? null);
-const showPastEvents = ref(false);
+const deletingEventId = ref(null);
+const eventPendingDeletion = ref(null);
 const searchQuery = ref('');
 const statusFilter = ref('all');
 const sortBy = ref('recent');
@@ -84,14 +82,6 @@ function todayKey() {
 function eventStatus(event) {
     const eventDate = String(event.event_date ?? '').slice(0, 10);
     const today = todayKey();
-
-    if (event.phase === 'event_day') {
-        return 'today';
-    }
-
-    if (event.phase && event.phase !== 'planning') {
-        return 'completed';
-    }
 
     if (!eventDate) {
         return 'planning';
@@ -253,12 +243,55 @@ function countdownLabel(event) {
 
     return `Faltan ${difference} ${difference === 1 ? 'día' : 'días'}`;
 }
+
+function requestDelete(event) {
+    if (deletingEventId.value === null) {
+        eventPendingDeletion.value = event;
+    }
+}
+
+function cancelDelete() {
+    if (deletingEventId.value === null) {
+        eventPendingDeletion.value = null;
+    }
+}
+
+function deleteEvent() {
+    const event = eventPendingDeletion.value;
+
+    if (!event || deletingEventId.value !== null) {
+        return;
+    }
+
+    deletingEventId.value = event.id;
+    router.delete(`/events/${event.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            notify.success('Evento eliminado', event.name);
+        },
+        onError: () => {
+            notify.error('No fue posible eliminar el evento', 'Inténtalo de nuevo.');
+        },
+        onFinish: () => {
+            deletingEventId.value = null;
+            eventPendingDeletion.value = null;
+        },
+    });
+}
 </script>
 
 <template>
     <Head title="Mis eventos" />
 
     <AuthenticatedLayout>
+        <ConfirmDialog
+            :open="Boolean(eventPendingDeletion)"
+            title="Eliminar evento"
+            :message="eventPendingDeletion ? `Se eliminará «${eventPendingDeletion.name}» junto con su croquis, invitados y paquetes. Esta acción no se puede deshacer.` : ''"
+            :loading="deletingEventId !== null"
+            @confirm="deleteEvent"
+            @cancel="cancelDelete"
+        />
         <section class="space-y-9">
             <div class="relative isolate flex flex-col justify-between gap-7 overflow-hidden rounded-3xl border border-blue-100/80 bg-white px-6 py-8 shadow-loom sm:px-10 sm:py-10 lg:flex-row lg:items-end">
                 <div class="hero-dots pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
@@ -276,9 +309,9 @@ function countdownLabel(event) {
                     </h1>
                     <p class="mt-4 max-w-xl text-base leading-7 text-slate-600">Crea el evento, recibe recomendaciones de proveedores, gestiona invitados y comparte invitaciones con QR.</p>
                 </div>
-                <Link :href="activeEvent ? `/events/${activeEvent.id}` : '/events/create'" class="btn-sheen group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
-                    <AppIcon :name="activeEvent ? 'calendar' : 'plus'" :size="18" :stroke-width="2" />
-                    {{ activeEvent ? 'Ir a mi evento en curso' : 'Iniciar evento' }}
+                <Link href="/events/create" class="btn-sheen group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
+                    <AppIcon name="plus" :size="18" :stroke-width="2" />
+                    Iniciar evento
                     <AppIcon name="arrow-right" :size="16" class="transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
             </div>
@@ -406,7 +439,7 @@ function countdownLabel(event) {
                                 </span>
                                 <span class="inline-flex items-center gap-1.5 font-semibold text-slate-800">
                                     <AppIcon name="wallet" :size="15" class="text-slate-400" />
-                                    {{ Number(event.total_budget) > 0 ? formatCurrency(event.total_budget) : '—' }}
+                                    {{ formatCurrency(event.total_budget) }}
                                 </span>
                             </div>
                         </div>
@@ -414,6 +447,10 @@ function countdownLabel(event) {
                         <div class="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
                             <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Folio EVT-{{ String(event.id).padStart(6, '0') }}</span>
                             <div class="flex items-center gap-2">
+                                <button type="button" :disabled="deletingEventId !== null" class="grid size-9 place-items-center rounded-lg text-slate-400 transition-all duration-200 hover:bg-rose-50 hover:text-rose-600 active:scale-95 disabled:cursor-wait disabled:opacity-50" :aria-label="`Eliminar ${event.name}`" title="Eliminar evento" @click="requestDelete(event)">
+                                    <LoadingSpinner v-if="deletingEventId === event.id" :size="15" label="Eliminando evento" />
+                                    <AppIcon v-else name="trash" :size="16" />
+                                </button>
                                 <Link :href="`/events/${event.id}`" class="group/link inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition-all duration-200 hover:bg-blue-600 active:scale-[.97]">
                                     Ver detalle
                                     <AppIcon name="arrow-right" :size="14" class="transition-transform duration-200 group-hover/link:translate-x-0.5" />
@@ -440,35 +477,13 @@ function countdownLabel(event) {
                     <AppIcon name="calendar" :size="30" :stroke-width="1.6" />
                 </span>
                 <h3 class="mt-5 text-xl font-bold text-slate-950">Tu próximo gran evento comienza aquí</h3>
-                <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">No tienes un evento en curso. Empieza uno gratis y amplíalo cuando lo necesites.</p>
+                <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">Crea tu primer evento para organizar el salón, los invitados y el presupuesto desde un solo lugar.</p>
                 <Link href="/events/create" class="group mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98]">
                     <AppIcon name="plus" :size="17" :stroke-width="2" />
                     Iniciar evento
                     <AppIcon name="arrow-right" :size="15" class="transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
             </div>
-
-            <section v-if="pastEvents.length" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <button type="button" class="flex w-full items-center justify-between gap-3 text-left" :aria-expanded="showPastEvents" aria-controls="past-events" @click="showPastEvents = !showPastEvents">
-                    <span class="inline-flex items-center gap-3">
-                        <span class="grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-600"><AppIcon name="archive" :size="18" /></span>
-                        <span><span class="block text-base font-bold text-slate-950">Ver eventos pasados</span><span class="block text-sm text-slate-500">{{ pastEvents.length }} en consulta · solo lectura</span></span>
-                    </span>
-                    <AppIcon name="chevron-down" :size="18" class="text-slate-500 transition-transform" :class="showPastEvents ? 'rotate-180' : ''" />
-                </button>
-                <ul v-if="showPastEvents" id="past-events" class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-                    <li v-for="event in pastEvents" :key="event.id" class="flex flex-wrap items-center justify-between gap-3 py-4">
-                        <div>
-                            <p class="font-bold text-slate-900">{{ event.name }}</p>
-                            <p class="text-sm text-slate-500">{{ formatDate(event.event_date) }} · disponible hasta el {{ formatDate(event.available_until) }}</p>
-                        </div>
-                        <div class="flex gap-2">
-                            <a v-if="event.permissions.viewPhotos && event.photos_count" :href="`/events/${event.id}/photos.zip`" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-blue-200 hover:text-blue-700"><AppIcon name="image" :size="14" /> Descargar fotos</a>
-                            <Link :href="`/events/${event.id}`" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-blue-600">Ver asistencia <AppIcon name="arrow-right" :size="14" /></Link>
-                        </div>
-                    </li>
-                </ul>
-            </section>
         </section>
 
     </AuthenticatedLayout>

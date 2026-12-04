@@ -18,10 +18,5 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->travelTo('2026-12-02 18:00:00');
-    }
+    //
 }

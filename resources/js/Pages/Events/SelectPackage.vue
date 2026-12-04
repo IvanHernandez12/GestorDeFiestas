@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 24/noviembre/2026
  * @descripción Permite revisar y confirmar paquetes recomendados de proveedores.
  */
 
@@ -293,8 +293,8 @@ onMounted(loadPackages);
                     <AppIcon name="layout-grid" :size="27" :stroke-width="1.6" />
                 </span>
                 <h2 class="mt-4 text-lg font-bold text-slate-950">Aún no hay paquetes recomendados</h2>
-                <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">{{ Number(event.total_budget) > 0 ? `No encontramos paquetes de ${event.category} dentro de tu presupuesto disponible. Puedes volver a tu evento y ajustarlo.` : 'Primero define el presupuesto en la pestaña «Info» de tu evento para ver recomendaciones.' }}</p>
-                <Link :href="`/events/${event.id}`" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mi evento</Link>
+                <p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">No encontramos paquetes de {{ event.category }} dentro de tu presupuesto disponible. Puedes volver a tus eventos y continuar después.</p>
+                <Link href="/events" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mis eventos</Link>
             </section>
         </div>
     </AuthenticatedLayout>

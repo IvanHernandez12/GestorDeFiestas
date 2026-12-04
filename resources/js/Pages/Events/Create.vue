@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 24/noviembre/2026
  * @descripción Presenta el formulario para crear un evento y buscar un salón.
  */
 
@@ -11,24 +11,18 @@ let mapsLibraryPromise;
 </script>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
-import ConfirmEventDateDialog from '../../Components/ConfirmEventDateDialog.vue';
 
 const props = defineProps({
     categoryColors: {
         type: Array,
         default: () => ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899'],
     },
-    blockedReason: { type: String, default: null },
-    activeEventId: { type: Number, default: null },
-    maxGuests: { type: Number, required: true },
-    minEventDate: { type: String, required: true },
-    maxEventDate: { type: String, required: true },
 });
 
 const colorLabels = {
@@ -51,6 +45,7 @@ const form = reactive({
     category: '',
     event_date: '',
     guest_count: '',
+    total_budget: '',
     rules: '',
     venue_id: '',
 });
@@ -60,7 +55,8 @@ const guestCategories = ref([
     { uid: 1, name: 'Categoría 1', guest_count: 0, priority: 1, color: '#3B82F6' },
     { uid: 2, name: 'Categoría 2', guest_count: 0, priority: 2, color: '#8B5CF6' },
 ]);
-const isConfirmingDate = ref(false);
+const budgetInput = ref(null);
+const formattedBudget = ref('');
 const venueSearch = ref('');
 const venues = ref([]);
 const selectedVenue = ref(null);
@@ -77,7 +73,6 @@ let mapMarker;
 let searchTimer;
 let searchController;
 
-const hasMapsKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
 const tolucaCenter = { lat: 19.2826, lng: -99.6557 };
 const assignedGuestCount = computed(() =>
     guestCategories.value.reduce((total, category) => total + Number(category.guest_count || 0), 0),
@@ -131,10 +126,24 @@ const areCategoriesValid = computed(() =>
 );
 const completionItems = computed(() => [
     { label: 'Datos básicos', done: Boolean(form.name.trim() && form.category && form.event_date) },
-    { label: 'Cantidad de invitados', done: Number(form.guest_count) > 0 && Number(form.guest_count) <= props.maxGuests },
+    { label: 'Invitados y presupuesto', done: Number(form.guest_count) > 0 && Number(form.total_budget) >= 5000 },
     { label: 'Distribución de invitados', done: areCategoriesValid.value },
+    { label: 'Salón seleccionado', done: Boolean(selectedVenue.value) },
 ]);
 const completionPercent = computed(() => Math.round((completionItems.value.filter((item) => item.done).length / completionItems.value.length) * 100));
+const budgetPerGuest = computed(() => {
+    const guests = Number(form.guest_count);
+    const budget = Number(form.total_budget);
+
+    return guests > 0 && budget > 0 ? budget / guests : 0;
+});
+const minimumEventDate = (() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 15);
+
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+})();
+
 function nextCategoryDefaultName() {
     const usedNames = new Set(
         guestCategories.value.map((category) => category.name.trim().toLowerCase()),
@@ -248,6 +257,100 @@ function syncCategoryGuestCountOnBlur(category, event) {
     event.target.value = String(Number(category.guest_count || 0));
 }
 
+function formatThousands(digits) {
+    if (!digits) {
+        return '';
+    }
+
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function applyFormattedBudget(rawValue, digitsBeforeCaret, inputEl) {
+    const digits = rawValue.replace(/\D+/g, '').replace(/^0+/, '').slice(0, 9);
+    const formatted = formatThousands(digits);
+
+    form.total_budget = digits;
+    formattedBudget.value = formatted;
+
+    if (inputEl) {
+        inputEl.value = formatted;
+    }
+
+    nextTick(() => {
+        const target = budgetInput.value;
+
+        if (!target || document.activeElement !== target) {
+            return;
+        }
+
+        if (digitsBeforeCaret <= 0) {
+            target.setSelectionRange(0, 0);
+
+            return;
+        }
+
+        let seenDigits = 0;
+        let newCaretPosition = formatted.length;
+
+        for (let index = 0; index < formatted.length; index++) {
+            if (/\d/.test(formatted[index])) {
+                seenDigits++;
+            }
+
+            if (seenDigits === digitsBeforeCaret) {
+                newCaretPosition = index + 1;
+                break;
+            }
+        }
+
+        target.setSelectionRange(newCaretPosition, newCaretPosition);
+    });
+}
+
+function handleBudgetKeydown(event) {
+    const input = event.target;
+
+    if (
+        event.key === 'Backspace'
+        && !event.ctrlKey
+        && !event.metaKey
+        && !event.altKey
+        && input.selectionStart === input.selectionEnd
+        && input.selectionStart > 0
+        && input.value[input.selectionStart - 1] === ','
+    ) {
+        event.preventDefault();
+        const caret = input.selectionStart;
+        const leftDigits = input.value.slice(0, caret - 1).replace(/\D+/g, '');
+        const rightDigits = input.value.slice(caret).replace(/\D+/g, '');
+        const nextRaw = `${leftDigits.slice(0, -1)}${rightDigits}`;
+        const digitsBeforeCaret = Math.max(0, leftDigits.length - 1);
+
+        applyFormattedBudget(nextRaw, digitsBeforeCaret, input);
+
+        return;
+    }
+
+    blockNonNumericKeydown(event);
+}
+
+function handleBudgetPaste(event) {
+    const pastedText = event.clipboardData?.getData('text') ?? '';
+
+    if (!/^[\d,\s]+$/.test(pastedText.trim())) {
+        event.preventDefault();
+    }
+}
+
+function handleBudgetInput(event) {
+    const input = event.target;
+    const rawValue = input.value;
+    const selectionStart = input.selectionStart ?? rawValue.length;
+    const digitsBeforeCaret = rawValue.slice(0, selectionStart).replace(/\D+/g, '').length;
+
+    applyFormattedBudget(rawValue, digitsBeforeCaret, input);
+}
+
 function getXsrfToken() {
     const xsrfCookie = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='));
 
@@ -269,6 +372,10 @@ async function searchVenues() {
 
     if (Number(form.guest_count) > 0) {
         params.set('capacity', String(form.guest_count));
+    }
+
+    if (Number(form.total_budget) > 0) {
+        params.set('max_price', String(form.total_budget));
     }
 
     if (venueSearch.value.trim()) {
@@ -327,6 +434,8 @@ async function initializeMap() {
     const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
     if (!apiKey) {
+        mapError.value = 'No se encontró VITE_GOOGLE_MAPS_API_KEY en la configuración de Vite.';
+
         return;
     }
 
@@ -350,11 +459,11 @@ async function initializeMap() {
             selectVenue(selectedVenue.value);
         }
     } catch {
-        mapError.value = 'El mapa no está disponible por ahora. Elige tu salón en la lista.';
+        mapError.value = 'No fue posible cargar Google Maps. Verifica la clave y su configuración.';
     }
 }
 
-function submitEvent() {
+async function submitEvent() {
     if (isSubmitting.value || hasCreatedEvent.value || !areCategoriesValid.value) {
         return;
     }
@@ -363,26 +472,19 @@ function submitEvent() {
     errorMessage.value = '';
 
     const guestCountValue = Number(form.guest_count);
+    const totalBudgetValue = Number(form.total_budget);
 
-    if (!Number.isInteger(guestCountValue) || guestCountValue < 1 || guestCountValue > props.maxGuests) {
-        errors.value.guest_count = [`El plan gratuito permite entre 1 y ${props.maxGuests} invitados.`];
+    if (!Number.isInteger(guestCountValue) || guestCountValue < 1 || guestCountValue > 100000) {
+        errors.value.guest_count = ['Ingresa una cantidad de invitados entre 1 y 100,000.'];
     }
 
-    if (form.event_date < props.minEventDate || form.event_date > props.maxEventDate) {
-        errors.value.event_date = ['Elige una fecha dentro del periodo permitido.'];
+    if (!Number.isFinite(totalBudgetValue) || totalBudgetValue < 5000 || totalBudgetValue > 100000000) {
+        errors.value.total_budget = ['El presupuesto total debe ser entre $5,000 y $100,000,000 MXN.'];
     }
 
     if (Object.keys(errors.value).length) {
         errorMessage.value = 'Revisa los datos marcados antes de continuar.';
 
-        return;
-    }
-
-    isConfirmingDate.value = true;
-}
-
-async function createEvent() {
-    if (isSubmitting.value || hasCreatedEvent.value) {
         return;
     }
 
@@ -402,10 +504,10 @@ async function createEvent() {
                 name: form.name.trim(),
                 category: form.category,
                 event_date: form.event_date,
-                date_confirmed: true,
-                guest_count: Number(form.guest_count),
+                guest_count: guestCountValue,
+                total_budget: totalBudgetValue,
                 rules: form.rules.trim() || null,
-                venue_id: form.venue_id ? Number(form.venue_id) : null,
+                venue_id: Number(form.venue_id),
                 guest_categories: guestCategories.value.map((category) => ({
                     name: category.name.trim(),
                     guest_count: Number(category.guest_count || 0),
@@ -443,20 +545,19 @@ async function createEvent() {
             return;
         }
 
-        router.visit(`/events/${responseData.id}`, {
+        router.visit(`/events/${responseData.id}/packages`, {
             onError: () => {
-                errorMessage.value = 'El evento se guardó, pero no fue posible abrirlo.';
+                errorMessage.value = 'El evento se guardó, pero no fue posible abrir la selección de paquetes.';
             },
         });
     } catch {
         errorMessage.value = 'Ocurrió un problema de conexión. Intenta de nuevo.';
     } finally {
         isSubmitting.value = false;
-        isConfirmingDate.value = false;
     }
 }
 
-watch([venueSearch, () => form.guest_count], () => {
+watch([venueSearch, () => form.guest_count, () => form.total_budget], () => {
     window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(searchVenues, 300);
 }, { immediate: true });
@@ -476,18 +577,7 @@ onBeforeUnmount(() => {
     mapInstance.value = null;
 });
 
-onMounted(() => {
-    if (!props.blockedReason) {
-        initializeMap();
-    }
-});
-
-function clearVenue() {
-    selectedVenue.value = null;
-    form.venue_id = '';
-    mapMarker?.setMap(null);
-    mapMarker = null;
-}
+onMounted(initializeMap);
 </script>
 
 <template>
@@ -503,7 +593,7 @@ function clearVenue() {
                     </Link>
                     <p class="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Nuevo evento</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Vamos a planear algo increíble.</h1>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Todo evento inicia en el plan Gratuito (hasta {{ maxGuests }} invitados). Puedes ampliarlo cuando quieras antes del gran día.</p>
+                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Cuéntanos lo esencial y encuentra un salón que se ajuste a tu celebración.</p>
                 </div>
                 <div class="hidden size-16 place-items-center rounded-3xl bg-blue-50 text-blue-600 animate-float sm:grid">
                     <AppIcon name="sparkles" :size="30" :stroke-width="1.6" />
@@ -515,24 +605,7 @@ function clearVenue() {
                 {{ errorMessage }}
             </div>
 
-            <ConfirmEventDateDialog
-                v-model="form.event_date"
-                :open="isConfirmingDate"
-                :min="minEventDate"
-                :max="maxEventDate"
-                :loading="isSubmitting"
-                @confirm="createEvent"
-                @cancel="isConfirmingDate = false"
-            />
-
-            <section v-if="blockedReason" class="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-center">
-                <span class="mx-auto grid size-12 place-items-center rounded-2xl bg-white text-amber-600 shadow-sm"><AppIcon name="lock" :size="22" /></span>
-                <h2 class="mt-4 text-xl font-bold text-slate-950">Todavía no puedes crear otro evento</h2>
-                <p class="mt-2 text-sm text-slate-700">{{ blockedReason }}</p>
-                <Link :href="activeEventId ? `/events/${activeEventId}` : '/events'" class="mt-5 inline-flex min-h-12 items-center rounded-xl bg-blue-600 px-6 text-sm font-bold text-white hover:bg-blue-700">{{ activeEventId ? 'Ir a mi evento' : 'Volver a mis eventos' }}</Link>
-            </section>
-
-            <form v-else class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(330px,0.9fr)]" @submit.prevent="submitEvent">
+            <form class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(330px,0.9fr)]" @submit.prevent="submitEvent">
                 <div class="flex flex-col gap-6">
                 <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-7">
                     <div class="flex items-center gap-3 border-b border-slate-100 pb-5">
@@ -563,9 +636,8 @@ function clearVenue() {
                             </div>
                             <div>
                                 <label for="event-date" class="mb-2 block text-sm font-semibold text-slate-700">Fecha</label>
-                                <input id="event-date" v-model="form.event_date" type="date" :min="minEventDate" :max="maxEventDate" required class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                                <input id="event-date" v-model="form.event_date" type="date" :min="minimumEventDate" required class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
                                 <p v-if="errors.event_date" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.event_date[0] }}</p>
-                                <p v-else class="mt-1.5 text-xs text-slate-500">Máximo 6 meses adelante. No podrá cambiarse después.</p>
                             </div>
                         </div>
 
@@ -581,7 +653,7 @@ function clearVenue() {
                                         pattern="[0-9]*"
                                         maxlength="6"
                                         required
-                                        :placeholder="String(maxGuests)"
+                                        placeholder="50"
                                         class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-16 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
                                         @keydown="blockNonNumericKeydown"
                                         @input="handleGuestCountInput"
@@ -590,8 +662,33 @@ function clearVenue() {
                                     <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-medium text-slate-400">personas</span>
                                 </div>
                                 <p v-if="errors.guest_count" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.guest_count[0] }}</p>
-                                <p v-else-if="Number(form.guest_count) > maxGuests" class="mt-1.5 text-xs font-medium text-rose-600">El plan gratuito permite hasta {{ maxGuests }} invitados.</p>
-                                <p v-else class="mt-1.5 text-xs text-slate-500">Hasta {{ maxGuests }} en el plan gratuito.</p>
+                                <p v-else-if="form.guest_count && Number(form.guest_count) > 100000" class="mt-1.5 text-xs font-medium text-rose-600">La cantidad máxima es 100,000 invitados.</p>
+                            </div>
+                            <div>
+                                <label for="event-budget" class="mb-2 block text-sm font-semibold text-slate-700">Presupuesto total</label>
+                                <div class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-sm font-semibold text-slate-400">$</span>
+                                    <input
+                                        id="event-budget"
+                                        ref="budgetInput"
+                                        :value="formattedBudget"
+                                        type="text"
+                                        inputmode="numeric"
+                                        required
+                                        placeholder="50,000"
+                                        class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-9 pr-14 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                        @keydown="handleBudgetKeydown"
+                                        @input="handleBudgetInput"
+                                        @paste="handleBudgetPaste"
+                                    >
+                                    <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-medium text-slate-400">MXN</span>
+                                </div>
+                                <p v-if="errors.total_budget" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.total_budget[0] }}</p>
+                                <p v-else-if="form.total_budget && (Number(form.total_budget) < 5000 || Number(form.total_budget) > 100000000)" class="mt-1.5 text-xs font-medium text-rose-600">El presupuesto debe estar entre $5,000 y $100,000,000 MXN.</p>
+                                <p v-else-if="budgetPerGuest > 0" class="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                                    <AppIcon name="wallet" :size="12" />
+                                    {{ formatCurrency(budgetPerGuest) }} por invitado
+                                </p>
                             </div>
                         </div>
 
@@ -600,7 +697,7 @@ function clearVenue() {
                                 <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-blue-600 shadow-sm">
                                     <AppIcon name="info" :size="16" />
                                 </span>
-                                <p class="text-xs leading-5 text-blue-900">Croquis 2D, presupuesto y proveedores se activan al ampliar a un plan de pago.</p>
+                                <p class="text-xs leading-5 text-blue-900">El presupuesto restante después del salón te ayudará a elegir paquetes de proveedores.</p>
                             </div>
                         </div>
                     </div>
@@ -743,7 +840,7 @@ function clearVenue() {
                     <div class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-6">
                         <div class="flex items-center gap-3">
                             <span class="grid size-10 place-items-center rounded-xl bg-violet-50 text-sm font-bold text-violet-700">02</span>
-                            <div><h2 class="font-bold text-slate-950">Encuentra tu salón</h2><p class="mt-0.5 text-xs text-slate-500">Opcional: puedes definirlo después.</p></div>
+                            <div><h2 class="font-bold text-slate-950">Encuentra tu salón</h2><p class="mt-0.5 text-xs text-slate-500">Busca una opción para tu celebración.</p></div>
                         </div>
 
                         <label for="venue-search" class="sr-only">Buscar salones por nombre</label>
@@ -752,7 +849,7 @@ function clearVenue() {
                             <input id="venue-search" v-model="venueSearch" type="search" placeholder="Buscar por nombre de salón" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
                         </div>
 
-                        <div v-if="hasMapsKey" class="relative mt-4 h-64 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                        <div class="relative mt-4 h-64 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
                             <div ref="mapElement" class="h-full w-full" aria-label="Mapa de salones en Toluca"></div>
                             <div v-if="mapError" class="absolute inset-0 grid place-items-center bg-slate-100/95 p-5 text-center text-sm text-rose-700" role="alert">
                                 {{ mapError }}
@@ -782,14 +879,13 @@ function clearVenue() {
                                 </div>
                             </button>
                         </div>
-                        <p v-else class="mt-3 rounded-2xl bg-slate-50 px-4 py-5 text-center text-xs leading-5 text-slate-500">No encontramos salones con esos criterios. Prueba ajustar la capacidad o el nombre.</p>
+                        <p v-else class="mt-3 rounded-2xl bg-slate-50 px-4 py-5 text-center text-xs leading-5 text-slate-500">No encontramos salones con esos criterios. Prueba ajustar la capacidad, el presupuesto o el nombre.</p>
 
                         <p v-if="errors.venue_id" class="mt-3 text-xs font-medium text-rose-600">{{ errors.venue_id[0] }}</p>
                         <div v-if="selectedVenue" class="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
                             <p class="text-[11px] font-bold uppercase tracking-wide text-blue-700">Salón seleccionado</p>
                             <p class="mt-1 text-sm font-bold text-slate-900">{{ selectedVenue.name }}</p>
                             <p class="mt-1 text-xs leading-5 text-slate-600">{{ selectedVenue.address }}</p>
-                            <button type="button" class="mt-2 text-xs font-bold text-blue-700 hover:underline" @click="clearVenue">Quitar salón</button>
                         </div>
                     </div>
 
@@ -819,14 +915,15 @@ function clearVenue() {
                         </div>
                         <div class="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Invitados</span><span class="font-semibold text-slate-800">{{ form.guest_count ? new Intl.NumberFormat('es-MX').format(Number(form.guest_count)) : '—' }}</span></div>
-                            <div class="flex justify-between gap-3"><span class="text-slate-500">Plan</span><span class="font-semibold text-slate-800">Gratuito</span></div>
-                            <div class="flex justify-between gap-3"><span class="text-slate-500">Salón</span><span class="max-w-40 truncate text-right font-semibold text-slate-800">{{ selectedVenue?.name ?? 'Por definir' }}</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Presupuesto</span><span class="font-semibold text-slate-800">{{ form.total_budget ? formatCurrency(form.total_budget) : '—' }}</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Por invitado</span><span class="font-semibold text-slate-800" :class="budgetPerGuest > 0 ? 'text-blue-700' : ''">{{ budgetPerGuest > 0 ? formatCurrency(budgetPerGuest) : '—' }}</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Salón</span><span class="max-w-40 truncate text-right font-semibold text-slate-800">{{ selectedVenue?.name ?? 'Por seleccionar' }}</span></div>
                         </div>
                     </div>
 
                     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                         <Link href="/events" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-[.98]">Cancelar</Link>
-                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
+                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !selectedVenue || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
                             <LoadingSpinner v-if="isSubmitting" :size="16" label="Creando evento" />
                             <AppIcon v-else name="sparkles" :size="17" />
                             {{ isSubmitting ? 'Creando evento…' : 'Crear evento' }}

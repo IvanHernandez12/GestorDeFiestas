@@ -120,17 +120,13 @@ test('rejects a guest that exceeds the plan guest limit', function (): void {
     ]);
     $category = $event->guestCategories()->first();
 
-    foreach (range(1, 10) as $index) {
-        $event->guests()->create(['name' => "Invitado {$index}", 'category_id' => $category->id, 'qr_token' => (string) Str::uuid()]);
-    }
-
     $this->actingAs($user, 'sanctum')
         ->postJson("/api/events/{$event->id}/guests", [
-            'name' => 'Invitado once',
+            'name' => 'Invitado sin plan',
             'category_id' => $category->id,
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('guest_count');
 
-    $this->assertSame(10, $event->guests()->count());
+    $this->assertSame(0, $event->guests()->count());
 });

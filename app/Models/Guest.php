@@ -26,7 +26,7 @@ class Guest extends Model
     public const STATUS_REJECTED = 'rejected';
 
     /** @var list<string> */
-    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'qr_token', 'invitation_status', 'table_id', 'seat_number', 'attended_at'];
+    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'qr_token', 'invitation_status', 'table_id', 'seat_number'];
 
     /** @return list<string> */
     public static function statuses(): array
@@ -66,7 +66,6 @@ class Guest extends Model
     {
         return [
             'seat_number' => 'integer',
-            'attended_at' => 'datetime',
         ];
     }
 }

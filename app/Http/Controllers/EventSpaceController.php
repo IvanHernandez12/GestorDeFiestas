@@ -7,50 +7,38 @@
  *
  * @creado 25/noviembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 25/noviembre/2026
  *
  * @descripción Administra los espacios personalizables del plano de un evento propio.
  */
 
 namespace App\Http\Controllers;
 
-use App\Models\Event;
 use App\Models\User;
-use App\Services\FloorPlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class EventSpaceController extends Controller
 {
     /**
      * Crea un espacio en el plano de un evento propio.
      */
-    public function store(Request $request, int $eventId, FloorPlanService $floorPlan): JsonResponse
+    public function store(Request $request, int $eventId): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        Gate::authorize('manageLayout', $event);
         $validated = $request->validate($this->rules(true));
 
-        $space = DB::transaction(function () use ($event, $validated, $floorPlan) {
-            Event::query()->whereKey($event->id)->lockForUpdate()->first();
-            $space = $event->eventSpaces()->make([
-                'name' => $validated['name'],
-                'type' => $validated['type'],
-                'width' => $validated['width'] ?? 160,
-                'height' => $validated['height'] ?? 100,
-                'position_x' => $validated['position_x'] ?? 0,
-                'position_y' => $validated['position_y'] ?? 0,
-            ]);
-            $floorPlan->place($event, $space);
-            $space->save();
-
-            return $space;
-        });
+        $space = $event->eventSpaces()->create([
+            'name' => $validated['name'],
+            'type' => $validated['type'],
+            'width' => $validated['width'] ?? 160,
+            'height' => $validated['height'] ?? 100,
+            'position_x' => $validated['position_x'] ?? 0,
+            'position_y' => $validated['position_y'] ?? 0,
+        ]);
 
         return response()->json($space, 201);
     }
@@ -58,27 +46,15 @@ class EventSpaceController extends Controller
     /**
      * Actualiza un espacio del plano de un evento propio.
      */
-    public function update(Request $request, int $eventId, int $spaceId, FloorPlanService $floorPlan): JsonResponse
+    public function update(Request $request, int $eventId, int $spaceId): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        Gate::authorize('manageLayout', $event);
         $validated = $request->validate($this->rules(false));
-        $space = DB::transaction(function () use ($event, $spaceId, $validated, $floorPlan) {
-            Event::query()->whereKey($event->id)->lockForUpdate()->first();
-            $space = $event->eventSpaces()->findOrFail($spaceId);
-            $space->fill($validated);
-
-            if ($space->isDirty(['position_x', 'position_y', 'width', 'height'])) {
-                $floorPlan->assertFree($event, $space);
-            }
-
-            $space->save();
-
-            return $space;
-        });
+        $space = $event->eventSpaces()->findOrFail($spaceId);
+        $space->update($validated);
 
         return response()->json($space);
     }
@@ -92,7 +68,6 @@ class EventSpaceController extends Controller
         abort_unless($user instanceof User, 401);
 
         $event = $user->events()->findOrFail($eventId);
-        Gate::authorize('manageLayout', $event);
         $space = $event->eventSpaces()->findOrFail($spaceId);
         $space->delete();
 
@@ -110,7 +85,7 @@ class EventSpaceController extends Controller
             'width' => ['sometimes', 'integer', 'min:60', 'max:600'],
             'height' => ['sometimes', 'integer', 'min:60', 'max:600'],
             'position_x' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
-            'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
+            'position_y' => ['sometimes', 'numeric', 'min:0', 'max:700'],
         ];
     }
 }

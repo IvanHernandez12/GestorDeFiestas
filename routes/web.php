@@ -12,8 +12,6 @@
  * @descripción Define las rutas web de autenticación y administración de eventos.
  */
 
-use App\Http\Controllers\EventInsightController;
-use App\Http\Controllers\EventPhotoController;
 use App\Http\Controllers\EventSpaceController;
 use App\Http\Controllers\EventWebController;
 use App\Http\Controllers\PaymentSimulationController;
@@ -24,15 +22,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 
-Route::get('/', fn (): Response => Inertia::render('Landing', [
-    'plans' => collect(config('business.plans'))->map(fn (array $plan, string $slug): array => [
-        'slug' => $slug,
-        'name' => $plan['name'],
-        'price' => $plan['price'],
-        'max_guests' => $plan['max_guests'],
-        'features' => $plan['features'],
-    ])->values(),
-]))->name('home');
+Route::get('/', fn (): Response => Inertia::render('Landing'))->name('home');
 
 Route::get('/invitacion/{qr_token}', [PublicGuestController::class, 'invitation'])
     ->whereUuid('qr_token')
@@ -61,17 +51,9 @@ Route::middleware('auth')->group(function (): void {
         ->name('payments.simulate');
     Route::post('/simulate-payment/confirm', [PaymentSimulationController::class, 'confirm'])
         ->name('payments.simulate.confirm');
-    Route::patch('/events/{eventId}', [EventWebController::class, 'update'])
+    Route::delete('/events/{eventId}', [EventWebController::class, 'destroy'])
         ->whereNumber('eventId')
-        ->name('web.events.update');
-    Route::controller(EventInsightController::class)->whereNumber('event')->group(function (): void {
-        Route::get('/events/{event}/report', 'report')->name('web.events.report');
-        Route::get('/events/{event}/report.csv', 'export')->name('web.events.report.export');
-    });
-    Route::controller(EventPhotoController::class)->whereNumber(['event', 'photo'])->group(function (): void {
-        Route::get('/events/{event}/photos.zip', 'archive')->name('web.events.photos.archive');
-        Route::get('/events/{event}/photos/{photo}', 'show')->name('web.events.photos.show');
-    });
+        ->name('web.events.destroy');
     Route::get('/events/{eventId}', [EventWebController::class, 'show'])
         ->whereNumber('eventId')
         ->name('web.events.show');
@@ -84,9 +66,6 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/events/{eventId}/tables', [EventWebController::class, 'storeTable'])
         ->whereNumber('eventId')
         ->name('web.events.tables.store');
-    Route::post('/events/{eventId}/layout/arrange', [EventWebController::class, 'arrangeLayout'])
-        ->whereNumber('eventId')
-        ->name('web.events.layout.arrange');
     Route::patch('/events/{eventId}/tables/{tableId}', [EventWebController::class, 'updateTable'])
         ->whereNumber(['eventId', 'tableId'])
         ->name('web.events.tables.update');

@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 25/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 25/noviembre/2026
  * @descripción Muestra públicamente los datos del evento a partir del token QR del invitado.
  */
 
@@ -13,7 +13,6 @@ import AppIcon from '../../Components/AppIcon.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import { notify } from '../../composables/useToast';
-import { requestApi } from '../../composables/useApi';
 
 const props = defineProps({
     qrToken: { type: String, required: true },
@@ -22,10 +21,6 @@ const props = defineProps({
 const invitation = ref(null);
 const isLoading = ref(true);
 const errorMessage = ref('');
-const photoInput = ref(null);
-const isUploading = ref(false);
-const uploadedCount = ref(0);
-const uploadError = ref('');
 
 const eventDetails = computed(() => invitation.value?.event ?? null);
 const venueDetails = computed(() => invitation.value?.venue ?? null);
@@ -34,9 +29,6 @@ const eventCountdown = computed(() => {
     if (!eventDetails.value?.date) {
         return '';
     }
-
-    if (eventDetails.value.phase === 'event_day') return '¡Hoy es el gran día!';
-    if (eventDetails.value.phase !== 'planning') return 'Evento finalizado';
 
     const eventDate = new Date(`${String(eventDetails.value.date).slice(0, 10)}T12:00:00`);
     const today = new Date();
@@ -158,26 +150,6 @@ async function loadInvitation() {
     }
 }
 
-async function uploadPhotos(event) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    uploadError.value = '';
-    isUploading.value = true;
-
-    try {
-        for (const file of files) {
-            const body = new FormData();
-            body.append('photo', file);
-            await requestApi(`/api/public/guest/${props.qrToken}/photos`, { method: 'POST', body });
-            uploadedCount.value++;
-        }
-    } catch (error) {
-        uploadError.value = error.message;
-    } finally {
-        isUploading.value = false;
-    }
-}
-
 onMounted(loadInvitation);
 </script>
 
@@ -256,18 +228,6 @@ onMounted(loadInvitation);
                 <div v-if="eventDetails.rules" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold uppercase tracking-wide text-slate-500">Reglamento</h2>
                     <p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{{ eventDetails.rules }}</p>
-                </div>
-
-                <div v-if="invitation.can_upload_photos" class="rounded-xl border border-violet-200 bg-violet-50 p-5 text-center">
-                    <h2 class="font-bold text-slate-950">Comparte tus fotos</h2>
-                    <p class="mt-1 text-sm text-slate-600">Súbelas al álbum del evento (JPG, PNG o WebP, máximo 2 MB cada una).</p>
-                    <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" @change="uploadPhotos">
-                    <button type="button" class="mt-3 inline-flex min-h-12 items-center gap-2 rounded-xl bg-violet-600 px-5 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60" :disabled="isUploading" @click="photoInput.click()">
-                        <LoadingSpinner v-if="isUploading" :size="15" label="Subiendo fotos" /><AppIcon v-else name="camera" :size="16" />
-                        {{ isUploading ? 'Subiendo…' : 'Subir fotos' }}
-                    </button>
-                    <p v-if="uploadedCount" class="mt-2 text-sm font-semibold text-emerald-700" role="status">{{ uploadedCount }} fotos enviadas. ¡Gracias!</p>
-                    <p v-if="uploadError" class="mt-2 text-sm font-semibold text-rose-700" role="alert">{{ uploadError }}</p>
                 </div>
 
                 <div v-if="invitation.reservation" class="animate-pop-in flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">

@@ -7,19 +7,17 @@
  *
  * @creado 25/noviembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 25/noviembre/2026
  *
  * @descripción Comprueba el alta, edición y baja de espacios del plano de un evento.
  */
 
-use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 function createEventForSpaces(User $user)
 {
     return $user->events()->create([
-        'plan_id' => Plan::fromCatalog('basic')->id,
         'name' => 'Evento con espacios',
         'category' => 'Boda',
         'event_date' => '2027-05-10',
@@ -43,8 +41,8 @@ test('creates a space with default dimensions for an owned event', function (): 
         ->assertJsonPath('type', 'bar')
         ->assertJsonPath('width', 160)
         ->assertJsonPath('height', 100)
-        ->assertJsonPath('position_x', 88)
-        ->assertJsonPath('position_y', 158);
+        ->assertJsonPath('position_x', 0)
+        ->assertJsonPath('position_y', 0);
 
     $this->assertDatabaseHas('event_spaces', [
         'event_id' => $event->id,

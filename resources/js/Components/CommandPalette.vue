@@ -1,9 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
 import AppIcon from './AppIcon.vue';
 
-const page = usePage();
 const isOpen = ref(false);
 const query = ref('');
 const selectedIndex = ref(0);
@@ -18,22 +17,14 @@ const actions = [
     { label: 'Cerrar sesión', description: 'Salir de tu cuenta', action: () => router.post('/logout'), icon: 'logout', group: 'Cuenta', keywords: 'salir logout' },
 ];
 
-const availableActions = computed(() => {
-    const event = page.props.activeEvent;
-
-    return actions.map((action) => (event && action.href === '/events/create'
-        ? { ...action, label: 'Mi evento en curso', description: event.name, href: `/events/${event.id}`, icon: 'ticket', keywords: 'actual evento' }
-        : action));
-});
-
 const filteredActions = computed(() => {
     const normalized = query.value.trim().toLowerCase();
 
     if (!normalized) {
-        return availableActions.value;
+        return actions;
     }
 
-    return availableActions.value.filter((action) => `${action.label} ${action.description} ${action.keywords}`
+    return actions.filter((action) => `${action.label} ${action.description} ${action.keywords}`
         .toLowerCase()
         .includes(normalized));
 });

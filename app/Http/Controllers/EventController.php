@@ -16,17 +16,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\GuestCategory;
-use App\Models\Plan;
 use App\Models\User;
-use App\Services\EventAccess;
-use App\Services\EventActivityLogger;
-use App\Services\EventLifecycle;
 use App\Services\PlanLimitService;
 use App\Services\TableDistributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -35,9 +30,9 @@ use Illuminate\Validation\Validator as ValidationValidator;
 class EventController extends Controller
 {
     /**
-     * Lista los eventos vigentes del usuario autenticado.
+     * Lista los eventos del usuario autenticado.
      */
-    public function index(Request $request, EventAccess $access): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $user = $request->user();
 
@@ -46,12 +41,9 @@ class EventController extends Controller
         }
 
         $events = $user->events()
-            ->with(['venue', 'plan'])
+            ->with('venue')
             ->latest()
-            ->get()
-            ->filter(fn (Event $event): bool => $access->allows($event, 'view'))
-            ->map(fn (Event $event): array => $access->present($event))
-            ->values();
+            ->get();
 
         return response()->json($events);
     }
@@ -59,7 +51,7 @@ class EventController extends Controller
     /**
      * Crea un evento y genera su UUID público.
      */
-    public function store(Request $request, TableDistributionService $tableDistributionService, PlanLimitService $planLimitService, EventLifecycle $lifecycle, EventAccess $access, EventActivityLogger $logger): JsonResponse
+    public function store(Request $request, TableDistributionService $tableDistributionService, PlanLimitService $planLimitService): JsonResponse
     {
         $user = $request->user();
 
@@ -72,16 +64,10 @@ class EventController extends Controller
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:255'],
             'category' => ['required', 'string', 'max:100'],
-            'event_date' => [
-                'required',
-                'date_format:Y-m-d',
-                'after_or_equal:'.$lifecycle->earliestEventDate()->toDateString(),
-                'before_or_equal:'.$lifecycle->latestEventDate()->toDateString(),
-            ],
-            'date_confirmed' => ['accepted'],
+            'event_date' => ['required', 'date', 'after_or_equal:'.now()->addDays(15)->toDateString()],
             'guest_count' => ['required', 'integer', 'min:1', 'max:100000'],
-            'total_budget' => ['nullable', 'numeric', 'min:5000', 'max:100000000'],
-            'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
+            'total_budget' => ['required', 'numeric', 'min:5000', 'max:100000000'],
+            'venue_id' => ['required', 'integer', 'exists:venues,id'],
             'rules' => ['nullable', 'string', 'max:5000'],
             'guest_categories' => ['sometimes', 'array', 'max:5'],
             'guest_categories.*.name' => ['required', 'string', 'max:100'],
@@ -89,9 +75,7 @@ class EventController extends Controller
             'guest_categories.*.priority' => ['sometimes', 'integer', 'min:1', 'max:255', 'distinct'],
             'guest_categories.*.color' => ['sometimes', 'nullable', 'string', Rule::in($allowedColors)],
         ], [
-            'event_date.after_or_equal' => 'La fecha debe ser al menos '.config('business.min_days_ahead').' días después de hoy',
-            'event_date.before_or_equal' => 'La fecha no puede superar los '.config('business.max_months_ahead').' meses a partir de hoy.',
-            'date_confirmed.accepted' => 'Confirma la fecha del evento: no podrá modificarse después.',
+            'event_date.after_or_equal' => 'La fecha debe ser al menos 15 días después de hoy',
             'guest_categories.max' => 'Solo puedes crear un máximo de 5 categorías.',
             'guest_categories.*.name.required' => 'El nombre de cada categoría es obligatorio.',
             'guest_categories.*.guest_count.min' => 'Cada categoría debe tener al menos 1 invitado.',
@@ -154,10 +138,9 @@ class EventController extends Controller
 
         $validated = $validator->validate();
         $guestCategories = $validated['guest_categories'] ?? [];
-        unset($validated['guest_categories'], $validated['date_confirmed']);
-        $validated['total_budget'] ??= 0;
+        unset($validated['guest_categories']);
 
-        $event = DB::transaction(function () use ($user, $validated, $guestCategories, $allowedColors, $tableDistributionService, $planLimitService, $logger): Event {
+        $event = DB::transaction(function () use ($user, $validated, $guestCategories, $allowedColors, $tableDistributionService, $planLimitService): Event {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $limitError = $planLimitService->eventCreationError($lockedUser, (int) $validated['guest_count']);
 
@@ -168,10 +151,7 @@ class EventController extends Controller
             $event = $lockedUser->events()->create([
                 ...$validated,
                 'public_uuid' => (string) Str::uuid(),
-                'plan_id' => Plan::free()->id,
-                'date_confirmed_at' => now(),
             ]);
-            $logger->log($event, 'event_created', 'Evento creado y fecha confirmada.', $lockedUser);
 
             $usedColors = [];
 
@@ -205,13 +185,13 @@ class EventController extends Controller
             return $event;
         });
 
-        return response()->json($access->present($event->load(['venue', 'plan', 'guestCategories', 'tables.guestCategory'])), 201);
+        return response()->json($event->load(['venue', 'guestCategories', 'tables.guestCategory']), 201);
     }
 
     /**
-     * Muestra un evento solo si pertenece al usuario autenticado y sigue vigente.
+     * Muestra un evento solo si pertenece al usuario autenticado.
      */
-    public function show(Request $request, int $id, EventAccess $access): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
 
@@ -220,10 +200,9 @@ class EventController extends Controller
         }
 
         $event = $user->events()
-            ->with(['venue', 'plan', 'guestCategories', 'tables.guestCategory', 'packages.providers'])
+            ->with(['venue', 'guestCategories', 'tables.guestCategory', 'packages.providers'])
             ->findOrFail($id);
-        Gate::authorize('view', $event);
 
-        return response()->json($access->present($event));
+        return response()->json($event);
     }
 }

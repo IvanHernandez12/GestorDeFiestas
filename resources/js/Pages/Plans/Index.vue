@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
@@ -10,7 +10,6 @@ import { notify } from '../../composables/useToast';
 const props = defineProps({
     plans: { type: Array, required: true },
     currentPlanId: { type: Number, default: null },
-    activeEvent: { type: Object, default: null },
 });
 
 const isSubmitting = ref(false);
@@ -28,7 +27,7 @@ function formatCurrency(value) {
 }
 
 function subscribe(plan) {
-    if (isSubmitting.value || !plan.can_upgrade) {
+    if (isSubmitting.value || plan.is_free || plan.id === props.currentPlanId) {
         return;
     }
 
@@ -38,8 +37,8 @@ function subscribe(plan) {
 
     router.post('/plans/' + plan.id + '/subscribe', {}, {
         onError: (errors) => {
-            errorMessage.value = errors.subscribe ?? 'No fue posible iniciar la ampliación.';
-            notify.error('No fue posible ampliar el plan', errorMessage.value);
+            errorMessage.value = errors.subscribe ?? 'No fue posible iniciar la suscripción.';
+            notify.error('No fue posible iniciar la suscripción', errorMessage.value);
         },
         onFinish: () => {
             isSubmitting.value = false;
@@ -57,13 +56,11 @@ function subscribe(plan) {
             <header class="relative max-w-2xl overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/40 to-violet-50/50 p-6 shadow-sm sm:p-8">
                 <AppIcon name="sparkles" :size="120" :stroke-width="1" class="pointer-events-none absolute -right-4 -top-7 text-blue-200/60" />
                 <p class="relative text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Planes</p>
-                <h1 class="relative mt-2 text-3xl font-bold tracking-tight text-slate-950">Un plan para cada evento</h1>
-                <p class="relative mt-2 max-w-xl text-sm leading-6 text-slate-600">El precio es por evento y depende de cuántos invitados esperas. Al ampliar pagas solo la diferencia y conservas tus datos.</p>
-                <p v-if="activeEvent" class="relative mt-3 text-sm text-slate-700">Evento en curso: <Link :href="`/events/${activeEvent.id}`" class="font-bold text-blue-700 hover:underline">{{ activeEvent.name }}</Link> · {{ activeEvent.phase_label }}</p>
-                <p v-else class="relative mt-3 text-sm text-slate-700">Crea un evento para poder ampliar su plan. <Link href="/events/create" class="font-bold text-blue-700 hover:underline">Crear evento</Link></p>
+                <h1 class="relative mt-2 text-3xl font-bold tracking-tight text-slate-950">Elige cómo quieres planear</h1>
+                <p class="relative mt-2 max-w-xl text-sm leading-6 text-slate-600">Compara los planes y amplía el espacio para organizar tus eventos.</p>
                 <div v-if="currentPlan" class="relative mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
                     <AppIcon name="check" :size="13" />
-                    {{ activeEvent ? 'Plan del evento' : 'Plan inicial' }}: {{ currentPlan.name }}
+                    Plan actual: {{ currentPlan.name }}
                 </div>
             </header>
 
@@ -72,25 +69,25 @@ function subscribe(plan) {
                 {{ errorMessage }}
             </div>
 
-            <div v-if="plans.length" class="stagger-cards grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+            <div v-if="plans.length" class="stagger-cards grid gap-5 md:grid-cols-3">
                 <article
                     v-for="plan in plans"
                     :key="plan.id"
                     class="group relative flex flex-col overflow-hidden rounded-3xl border bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-950/5"
-                    :class="plan.id === currentPlanId ? 'border-blue-400 ring-4 ring-blue-50' : (plan.slug === 'advanced' ? 'border-violet-300 ring-4 ring-violet-50' : 'border-slate-200')"
+                    :class="plan.id === currentPlanId ? 'border-blue-400 ring-4 ring-blue-50' : (plan.slug === 'premium' ? 'border-violet-300 ring-4 ring-violet-50' : 'border-slate-200')"
                 >
                     <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-violet-400 to-emerald-400 opacity-0 transition-opacity duration-300 group-hover:opacity-100"></div>
-                    <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 class="flex items-center gap-2 text-xl font-bold text-slate-950">
-                                <AppIcon :name="plan.is_free ? 'star' : (plan.slug === 'advanced' ? 'sparkles' : 'ticket')" :size="19" :class="plan.slug === 'advanced' ? 'text-violet-500' : 'text-blue-500'" />
+                                <AppIcon :name="plan.is_free ? 'star' : (plan.slug === 'premium' ? 'sparkles' : 'ticket')" :size="19" :class="plan.slug === 'premium' ? 'text-violet-500' : 'text-blue-500'" />
                                 {{ plan.name }}
                             </h2>
                             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-950">{{ formatCurrency(plan.price) }}</p>
-                            <p class="mt-1 text-xs text-slate-500">{{ plan.is_free ? 'Sin costo' : 'MXN por evento · pago simulado' }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ plan.is_free ? 'Sin costo' : 'MXN · pago simulado' }}</p>
                         </div>
                         <StatusBadge v-if="plan.id === currentPlanId" status="current" show-icon />
-                        <StatusBadge v-else-if="plan.slug === 'advanced'" status="premium" show-icon />
+                        <StatusBadge v-else-if="plan.slug === 'premium'" status="premium" show-icon />
                     </div>
 
                     <ul class="mt-7 flex-1 space-y-3 text-sm text-slate-600">
@@ -106,12 +103,12 @@ function subscribe(plan) {
                         v-if="!plan.is_free"
                         type="button"
                         class="btn-sheen mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/15 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
-                        :disabled="isSubmitting || !plan.can_upgrade"
+                        :disabled="isSubmitting || plan.id === currentPlanId"
                         @click="subscribe(plan)"
                     >
                         <LoadingSpinner v-if="submittingPlanId === plan.id" :size="15" label="Abriendo pago" />
                         <AppIcon v-else :name="plan.id === currentPlanId ? 'check' : 'credit-card'" :size="16" />
-                        {{ plan.id === currentPlanId ? 'Plan actual' : submittingPlanId === plan.id ? 'Abriendo pago…' : plan.can_upgrade ? `Ampliar por ${formatCurrency(plan.amount_due)}` : 'No disponible' }}
+                        {{ plan.id === currentPlanId ? 'Plan actual' : (submittingPlanId === plan.id ? 'Abriendo pago…' : 'Suscribirse') }}
                     </button>
                     <div v-else class="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-center text-sm font-semibold text-slate-600">
                         <AppIcon :name="plan.id === currentPlanId ? 'check' : 'calendar'" :size="15" />
@@ -122,7 +119,7 @@ function subscribe(plan) {
             <section v-if="plans.length" class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
                 <div class="border-b border-slate-100 px-5 py-4 sm:px-6">
                     <h2 class="text-lg font-bold text-slate-950">Comparación rápida</h2>
-                    <p class="mt-1 text-sm text-slate-500">Consulta qué incluye cada plan antes de ampliar.</p>
+                    <p class="mt-1 text-sm text-slate-500">Consulta qué incluye cada plan antes de suscribirte.</p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[620px] text-left text-sm">
@@ -150,7 +147,7 @@ function subscribe(plan) {
                 </div>
             </section>
 
-            <div v-if="!plans.length" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900" role="alert">
+            <div v-else class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900" role="alert">
                 <AppIcon name="alert-triangle" :size="18" class="mt-0.5 shrink-0" />
                 Los planes todavía no están cargados. Reinicia la aplicación para ejecutar el seeder de planes.
             </div>
