@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 14/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Comprueba recomendaciones y confirmación de paquetes para eventos.
  */
@@ -81,6 +83,23 @@ class EventPackageControllerTest extends TestCase
         $this->actingAs($anotherUser, 'sanctum')
             ->getJson("/api/events/{$event->id}/packages")
             ->assertNotFound();
+    }
+
+    public function test_retrying_a_payment_does_not_pile_up_unpaid_packages(): void
+    {
+        config()->set('services.payments.simulation', true);
+        $user = User::factory()->create();
+        $event = $this->createEvent($user, null, 'Boda', 100000);
+        $package = Package::query()->create(['category' => 'Boda', 'name' => 'Esencial Boda', 'estimated_price' => 25000]);
+        $provider = Provider::query()->create(['name' => 'Banquetes', 'category' => 'Comida', 'contact_info' => '722 310 1001']);
+        $package->providers()->attach($provider->id, ['price' => 25000]);
+        $payload = ['event_id' => $event->id, 'package_id' => $package->id, 'provider_ids' => [$provider->id]];
+
+        $first = $this->actingAs($user, 'sanctum')->postJson('/api/payments/create-preference', $payload)->assertOk()->json('init_point');
+        $second = $this->actingAs($user, 'sanctum')->postJson('/api/payments/create-preference', $payload)->assertOk()->json('init_point');
+
+        $this->assertSame($first, $second);
+        $this->assertSame(1, $event->packages()->count());
     }
 
     private function createEvent(User $user, ?Venue $venue, string $category, int $budget): Event

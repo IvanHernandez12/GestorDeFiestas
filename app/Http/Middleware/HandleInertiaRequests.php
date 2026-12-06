@@ -54,9 +54,15 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'publicUrl' => rtrim((string) config('app.public_url'), '/') ?: null,
+            'legal' => fn (): array => [
+                'responsible' => config('legal.responsible'),
+                'address' => config('legal.address'),
+                'email' => config('legal.email'),
+            ],
             'auth' => [
                 'user' => $request->user()?->only('id', 'name', 'email', 'role'),
             ],
+            'flash' => fn (): array => ['status' => $request->session()->get('status')],
             'activeEvent' => function () use ($request): ?array {
                 $user = $request->user();
 

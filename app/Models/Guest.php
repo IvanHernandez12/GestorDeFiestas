@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 20/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -31,6 +33,11 @@ class Guest extends Model
 
     /** @var list<string> */
     protected $appends = ['category_id'];
+
+    protected $attributes = [
+        'invitation_status' => self::STATUS_PENDING,
+        'status' => self::STATUS_PENDING,
+    ];
 
     /** @return list<string> */
     public static function statuses(): array
@@ -82,6 +89,32 @@ class Guest extends Model
     }
 
     /** @return array<string, string> */
+    /**
+     * Respuesta del invitado. `status` e `invitation_status` guardan siempre el mismo valor.
+     */
+    protected function status(): Attribute
+    {
+        return Attribute::make(set: fn (string $value): array => ['status' => $value, 'invitation_status' => $value]);
+    }
+
+    protected function invitationStatus(): Attribute
+    {
+        return Attribute::make(set: fn (string $value): array => ['status' => $value, 'invitation_status' => $value]);
+    }
+
+    /**
+     * Quien rechaza la invitación libera su silla.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Guest $guest): void {
+            if ($guest->invitation_status === self::STATUS_REJECTED) {
+                $guest->table_id = null;
+                $guest->seat_number = null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

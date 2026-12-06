@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Gestiona el inicio y cierre de sesión web.
  */
@@ -45,6 +47,8 @@ class WebAuthController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $this->lowercaseEmail($request);
+
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],

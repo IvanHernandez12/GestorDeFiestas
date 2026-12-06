@@ -12,3 +12,24 @@
 | Restaurar el respaldo en una base nueva | 22 tablas, igual que el origen |
 
 **Pendiente:** ejecutar la aplicación sobre MySQL. El PHP del equipo donde se hizo la prueba no tiene el controlador `pdo_mysql`; las pruebas automáticas corren en SQLite.
+
+## Segunda prueba (tabla de mensajes de contacto)
+
+Misma fecha y tipo de entorno (instancia temporal de MySQL 8 en el puerto 3399).
+
+| Prueba | Resultado |
+|---|---|
+| Ejecutar `00` y los 35 scripts en orden sobre una base vacía | Sin errores: 23 tablas y 23 llaves foráneas |
+| Comparar nombres de columnas contra la base SQLite de las migraciones | Sin diferencias |
+| `DB_DEV`: insertar, modificar y borrar en `contact_messages` | Permitido |
+| `DB_DEV`: crear una tabla | Rechazado (`ERROR 1142`) |
+| `respaldo.ps1` y restauración en una base nueva | 23 tablas, igual que el origen |
+
+## Tercera prueba (correcciones de datos)
+
+Misma fecha y tipo de entorno (instancia temporal de MySQL 8 en el puerto 3399).
+
+| Prueba | Resultado |
+|---|---|
+| Ejecutar `00` y los 37 scripts en orden sobre una base vacía | Sin errores: 23 tablas y 23 llaves foráneas |
+| Ejecutar `36` y `37` dos veces sobre filas de ejemplo | Sin errores; correo en minúsculas, respuesta recuperada y silla liberada |

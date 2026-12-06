@@ -11,11 +11,16 @@
 import { Head, Link } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
+import { plural } from '../../composables/text';
 
 defineProps({
     event: { type: Object, required: true },
     rows: { type: Array, required: true },
 });
+
+function formatDate(value) {
+    return new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00`));
+}
 
 function print() {
     window.print();
@@ -31,7 +36,7 @@ function print() {
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-3xl font-bold text-slate-950">{{ event.name }}</h1>
-                    <p class="text-sm text-slate-500">{{ event.category }} · {{ event.event_date }} · {{ rows.length }} invitados registrados</p>
+                    <p class="text-sm text-slate-500">{{ event.category }} · {{ formatDate(event.event_date) }} · {{ plural(rows.length, 'invitado registrado', 'invitados registrados') }}</p>
                 </div>
                 <div class="no-print flex gap-2">
                     <a :href="`/events/${event.id}/report.csv`" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:text-blue-700">Descargar CSV</a>

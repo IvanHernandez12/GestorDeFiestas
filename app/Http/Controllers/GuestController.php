@@ -272,6 +272,12 @@ class GuestController extends Controller
             $guest = $lockedEvent->guests()->whereKey($guestId)->lockForUpdate()->firstOrFail();
 
             if ($tableId !== null) {
+                if ($guest->invitation_status === Guest::STATUS_REJECTED) {
+                    throw ValidationException::withMessages([
+                        'table_id' => "{$guest->name} rechazó la invitación: no se le puede asignar silla.",
+                    ]);
+                }
+
                 $table = $lockedEvent->tables()->whereKey($tableId)->lockForUpdate()->firstOrFail();
 
                 if ($seatNumber > $table->capacity) {

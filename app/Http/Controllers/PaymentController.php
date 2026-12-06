@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 24/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -88,16 +90,15 @@ class PaymentController extends Controller
             ]);
         }
 
-        $paymentReference = (string) Str::uuid();
-        $eventPackage = DB::transaction(function () use ($event, $package, $selectedProviders, $referencePriceInCents, $paymentReference): Package {
-            $eventPackage = $event->packages()->create([
+        $eventPackage = DB::transaction(function () use ($event, $package, $selectedProviders, $referencePriceInCents): Package {
+            $eventPackage = $this->reusablePackage($event, $package->name, $selectedProviders->modelKeys())
+                ?? $event->packages()->make(['is_paid' => false, 'payment_reference' => (string) Str::uuid()]);
+            $eventPackage->fill([
                 'category' => $event->category,
                 'name' => $package->name,
                 'description' => $package->description,
                 'estimated_price' => $referencePriceInCents / 100,
-                'is_paid' => false,
-                'payment_reference' => $paymentReference,
-            ]);
+            ])->save();
             $providerPrices = [];
 
             foreach ($selectedProviders as $provider) {
@@ -108,8 +109,17 @@ class PaymentController extends Controller
 
             $eventPackage->providers()->sync($providerPrices);
 
+            // Los intentos abandonados que nunca llegaron a MercadoPago no pueden cobrarse: se descartan.
+            $event->packages()
+                ->where('is_paid', false)
+                ->whereNull('mercadopago_preference_id')
+                ->whereKeyNot($eventPackage->id)
+                ->delete();
+
             return $eventPackage;
         });
+
+        $paymentReference = $eventPackage->payment_reference;
 
         if (config('services.payments.simulation')) {
             return response()->json([
@@ -159,6 +169,25 @@ class PaymentController extends Controller
                 'message' => 'No se pudo iniciar el pago de prueba. Inténtalo de nuevo.',
             ], 502);
         }
+    }
+
+    /**
+     * Devuelve el intento sin pagar con el mismo paquete y proveedores, para no acumular copias.
+     *
+     * @param  array<int, int>  $providerIds
+     */
+    private function reusablePackage(Event $event, string $name, array $providerIds): ?Package
+    {
+        sort($providerIds);
+
+        return $event->packages()
+            ->where('is_paid', false)
+            ->where('name', $name)
+            ->with('providers')
+            ->lockForUpdate()
+            ->get()
+            ->first(fn (Package $package): bool => $package->providers->modelKeys() !== []
+                && collect($package->providers->modelKeys())->sort()->values()->all() === $providerIds);
     }
 
     /**

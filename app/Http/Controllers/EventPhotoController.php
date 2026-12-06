@@ -107,7 +107,10 @@ class EventPhotoController extends Controller
             }
         }
 
+        $added = $zip->numFiles;
         $zip->close();
+
+        abort_if($added === 0, 404, 'Los archivos del álbum ya no están disponibles.');
 
         return response()->download($path, "evento-{$event->id}-fotos.zip")->deleteFileAfterSend();
     }

@@ -18,6 +18,7 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\EventSpace;
+use App\Models\Guest;
 use App\Models\Table;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -420,7 +421,14 @@ class FloorPlanService
 
         $event->guests()->whereKey(array_column($assignments, 'id'))->update(['table_id' => null, 'seat_number' => null]);
 
+        $declined = $event->guests()->where('invitation_status', Guest::STATUS_REJECTED)->pluck('id')->all();
+
         foreach ($assignments as $assignment) {
+            // Deshacer un cambio no devuelve la silla a quien ya rechazó.
+            if (in_array((int) $assignment['id'], $declined, true)) {
+                continue;
+            }
+
             $table = $tables->get($assignment['table_number'] ?? 0);
             $seat = $assignment['seat_number'] ?? null;
 

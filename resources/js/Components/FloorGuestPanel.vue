@@ -10,6 +10,7 @@
 
 import { computed } from 'vue';
 import AppIcon from './AppIcon.vue';
+import { searchable } from '../composables/text';
 
 const props = defineProps({
     guests: { type: Array, required: true },
@@ -22,14 +23,17 @@ const props = defineProps({
 const emit = defineEmits(['update:search', 'select', 'unseat', 'drag-start', 'drag-end']);
 
 const matches = computed(() => {
-    const query = props.search.trim().toLowerCase();
+    const query = searchable(props.search);
 
-    return props.guests.filter((guest) => !query || guest.name.toLowerCase().includes(query));
+    return props.guests.filter((guest) => searchable(guest.name).includes(query));
 });
+const isSeated = (guest) => Boolean(props.tableNumbers[guest.table_id]);
+const isRejected = (guest) => guest.invitation_status === 'rejected';
 const groups = computed(() => [
-    { title: 'Sin lugar', guests: matches.value.filter((guest) => !props.tableNumbers[guest.table_id]) },
-    { title: 'Sentados', guests: matches.value.filter((guest) => props.tableNumbers[guest.table_id]) },
-]);
+    { title: 'Sin lugar', guests: matches.value.filter((guest) => !isSeated(guest) && !isRejected(guest)) },
+    { title: 'Sentados', guests: matches.value.filter(isSeated) },
+    { title: 'No asistirán', guests: matches.value.filter((guest) => !isSeated(guest) && isRejected(guest)) },
+].filter((group) => group.guests.length));
 
 function startDrag(guest, event) {
     event.dataTransfer.effectAllowed = 'move';
@@ -62,9 +66,9 @@ function startDrag(guest, event) {
                     <li v-for="guest in group.guests" :key="guest.id" class="flex items-center gap-1">
                         <button
                             type="button"
-                            :draggable="!readOnly"
+                            :draggable="!readOnly && !isRejected(guest)"
                             class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition"
-                            :class="[selectedGuestId === guest.id ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' : 'border-transparent hover:bg-slate-50', readOnly ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing']"
+                            :class="[selectedGuestId === guest.id ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' : 'border-transparent hover:bg-slate-50', readOnly || isRejected(guest) ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing']"
                             :aria-pressed="selectedGuestId === guest.id"
                             @click="emit('select', guest.id)"
                             @dragstart="startDrag(guest, $event)"
@@ -74,7 +78,7 @@ function startDrag(guest, event) {
                             <span class="min-w-0">
                                 <span class="block truncate text-sm font-semibold text-slate-800">{{ guest.name }}</span>
                                 <span class="block truncate text-xs text-slate-500">
-                                    {{ guest.category?.name ?? 'Sin categoría' }}<template v-if="tableNumbers[guest.table_id]"> · Mesa {{ tableNumbers[guest.table_id] }}, silla {{ guest.seat_number }}</template>
+                                    <strong v-if="isRejected(guest)" class="font-semibold text-rose-600">No asistirá · </strong>{{ guest.category?.name ?? 'Sin categoría' }}<template v-if="tableNumbers[guest.table_id]"> · Mesa {{ tableNumbers[guest.table_id] }}, silla {{ guest.seat_number }}</template>
                                 </span>
                             </span>
                         </button>

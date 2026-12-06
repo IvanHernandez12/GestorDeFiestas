@@ -2,8 +2,9 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Muestra el dashboard con los eventos del organizador.
  */
 
@@ -13,6 +14,7 @@ import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import AnimatedNumber from '../../Components/AnimatedNumber.vue';
+import { plural, searchable } from '../../composables/text';
 
 const props = defineProps({
     events: {
@@ -111,21 +113,25 @@ function eventStatus(event) {
     return days <= 30 ? 'upcoming' : 'planning';
 }
 
+/** «Próximos» son los eventos que aún no llegan, sin importar cuánto falte. */
+function isUpcoming(event) {
+    return ['upcoming', 'planning'].includes(eventStatus(event));
+}
+
 const eventStats = computed(() => ({
     total: props.events.length,
-    upcoming: props.events.filter((event) => ['upcoming', 'today'].includes(eventStatus(event))).length,
+    upcoming: props.events.filter(isUpcoming).length,
     guests: props.events.reduce((total, event) => total + Number(event.guest_count ?? 0), 0),
     budget: props.events.reduce((total, event) => total + Number(event.total_budget ?? 0), 0),
 }));
 
 const filteredEvents = computed(() => {
-    const query = searchQuery.value.trim().toLowerCase();
+    const query = searchable(searchQuery.value);
     const events = props.events.filter((event) => {
         if (statusFilter.value !== 'all') {
-            const status = eventStatus(event);
             const matchesStatus = statusFilter.value === 'upcoming'
-                ? ['upcoming', 'planning'].includes(status)
-                : status === statusFilter.value;
+                ? isUpcoming(event)
+                : eventStatus(event) === statusFilter.value;
 
             if (!matchesStatus) {
                 return false;
@@ -137,8 +143,7 @@ const filteredEvents = computed(() => {
         }
 
         return [event.name, event.category, event.venue?.name, `EVT-${String(event.id).padStart(6, '0')}`]
-            .filter(Boolean)
-            .some((value) => String(value).toLowerCase().includes(query));
+            .some((value) => searchable(value).includes(query));
     });
 
     return [...events].sort((first, second) => {
@@ -158,17 +163,12 @@ const filteredEvents = computed(() => {
     });
 });
 
-const statusCounts = computed(() => {
-    const counts = { all: props.events.length, upcoming: 0, today: 0, completed: 0, planning: 0 };
-
-    props.events.forEach((event) => {
-        const status = eventStatus(event);
-        counts[status] = (counts[status] ?? 0) + 1;
-        counts.upcoming += status === 'upcoming' || status === 'planning' ? 1 : 0;
-    });
-
-    return counts;
-});
+const statusCounts = computed(() => ({
+    all: props.events.length,
+    upcoming: eventStats.value.upcoming,
+    today: props.events.filter((event) => eventStatus(event) === 'today').length,
+    completed: props.events.filter((event) => eventStatus(event) === 'completed').length,
+}));
 
 const hasActiveFilters = computed(() => searchQuery.value.trim() !== '' || statusFilter.value !== 'all' || sortBy.value !== 'recent');
 
@@ -245,14 +245,14 @@ function countdownLabel(event) {
     const difference = Math.ceil((new Date(`${eventDate}T12:00:00`) - new Date(`${todayKey()}T12:00:00`)) / 86400000);
 
     if (difference < 0) {
-        return `Hace ${Math.abs(difference)} ${Math.abs(difference) === 1 ? 'día' : 'días'}`;
+        return `Hace ${plural(Math.abs(difference), 'día')}`;
     }
 
     if (difference === 0) {
         return 'Es hoy';
     }
 
-    return `Faltan ${difference} ${difference === 1 ? 'día' : 'días'}`;
+    return `${difference === 1 ? 'Falta' : 'Faltan'} ${plural(difference, 'día')}`;
 }
 </script>
 
@@ -404,7 +404,7 @@ function countdownLabel(event) {
                             <div class="flex items-center justify-between gap-3 text-slate-600">
                                 <span class="inline-flex items-center gap-2.5">
                                     <AppIcon name="users" :size="17" class="shrink-0 text-blue-500" />
-                                    {{ new Intl.NumberFormat('es-MX').format(event.guest_count ?? 0) }} invitados
+                                    {{ plural(event.guest_count, 'invitado') }}
                                 </span>
                                 <span class="inline-flex items-center gap-1.5 font-semibold text-slate-800">
                                     <AppIcon name="wallet" :size="15" class="text-slate-400" />

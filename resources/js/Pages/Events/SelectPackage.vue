@@ -2,8 +2,9 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Permite revisar y confirmar paquetes recomendados de proveedores.
  */
 
@@ -14,6 +15,7 @@ import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import { notify } from '../../composables/useToast';
+import { searchable } from '../../composables/text';
 
 const props = defineProps({
     event: {
@@ -57,25 +59,21 @@ function packageTotal(packageOption) {
 }
 
 const visibleProviders = computed(() => {
-    const query = packageSearch.value.trim().toLowerCase();
+    const query = searchable(packageSearch.value);
 
-    return providers.value.filter((provider) => !query
-        || [provider.name, provider.category, provider.description].filter(Boolean).some((value) => value.toLowerCase().includes(query)));
+    return providers.value.filter((provider) => [provider.name, provider.category, provider.description]
+        .some((value) => searchable(value).includes(query)));
 });
 
 const visiblePackages = computed(() => {
-    const query = packageSearch.value.trim().toLowerCase();
-
-    if (!query) {
-        return packages.value;
-    }
+    const query = searchable(packageSearch.value);
 
     return packages.value.filter((packageOption) => [
         packageOption.name,
         packageOption.category,
         packageOption.description,
         ...packageOption.providers.flatMap((provider) => [provider.name, provider.category]),
-    ].filter(Boolean).some((value) => String(value).toLowerCase().includes(query)));
+    ].some((value) => searchable(value).includes(query)));
 });
 
 function selectedCount(packageOption) {
