@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 25/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Verifica el envío de invitaciones por correo con QR y la página pública del invitado.
  */
@@ -25,6 +27,8 @@ use Tests\TestCase;
 class GuestInvitationTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+gAAAAABJRU5ErkJggg==';
 
     private function createEventWithGuest(?string $email): array
     {
@@ -85,6 +89,35 @@ class GuestInvitationTest extends TestCase
                 && str_contains($mail->invitationUrl, $guest->qr_token)
                 && $mail->guest->is($guest);
         });
+    }
+
+    public function test_email_attaches_the_qr_image_and_links_to_the_public_address(): void
+    {
+        config()->set('app.public_url', 'https://fiestas.example.test/');
+        [$user, $event, $guest] = $this->createEventWithGuest('ana@example.com');
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/events/{$event->id}/guests/{$guest->id}/invitation", ['qr_png' => self::QR_PNG])
+            ->assertOk()
+            ->assertJsonPath('invitation_url', "https://fiestas.example.test/invitacion/{$guest->qr_token}");
+
+        $email = app('mailer')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertCount(1, $email->getAttachments());
+        $this->assertStringContainsString('cid:', $email->getHtmlBody());
+        $this->assertStringNotContainsString('data:image', $email->getHtmlBody());
+    }
+
+    public function test_reports_that_nothing_was_sent_when_mail_is_only_logged(): void
+    {
+        Mail::fake();
+        config()->set('mail.default', 'log');
+        [$user, $event, $guest] = $this->createEventWithGuest('ana@example.com');
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/events/{$event->id}/guests/{$guest->id}/invitation", ['qr_png' => self::QR_PNG])
+            ->assertStatus(503);
+
+        Mail::assertNothingSent();
     }
 
     public function test_rejects_invitation_when_guest_has_no_email(): void

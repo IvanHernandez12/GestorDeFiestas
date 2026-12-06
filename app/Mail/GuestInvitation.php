@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 25/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Envía por correo la invitación personal de un invitado con su código QR.
  */
@@ -16,6 +18,7 @@ namespace App\Mail;
 
 use App\Models\Guest;
 use Illuminate\Mail\Mailable;
+use Illuminate\Support\Str;
 
 class GuestInvitation extends Mailable
 {
@@ -46,7 +49,7 @@ class GuestInvitation extends Mailable
                 'venueAddress' => $venue?->address ?? 'Dirección por definir',
                 'rules' => $event->rules,
                 'invitationUrl' => $this->invitationUrl,
-                'qrDataUrl' => $this->qrDataUrl,
+                'qrImage' => base64_decode(Str::after($this->qrDataUrl, 'base64,')),
             ]);
     }
 }

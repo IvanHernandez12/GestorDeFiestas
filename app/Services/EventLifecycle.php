@@ -20,6 +20,7 @@ use App\Enums\EventPhase;
 use App\Models\Event;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 
 class EventLifecycle
 {
@@ -69,16 +70,26 @@ class EventLifecycle
     }
 
     /**
-     * Evento en curso (planeación, día del evento o resumen) que impide crear otro.
+     * Evento en curso más próximo (planeación, día del evento o resumen).
      */
     public function activeEventFor(User $user): ?Event
+    {
+        return $this->activeEventsFor($user)->first();
+    }
+
+    /**
+     * Eventos en curso que ocupan lugar en el plan, del más próximo al más lejano.
+     *
+     * @return Collection<int, Event>
+     */
+    public function activeEventsFor(User $user): Collection
     {
         return $user->events()
             ->whereNull('cancelled_at')
             ->whereDate('event_date', '>=', $this->today()->subDay()->toDateString())
             ->orderBy('event_date')
             ->orderBy('id')
-            ->first();
+            ->get();
     }
 
     /**

@@ -156,7 +156,7 @@ test('a confirmed pending plan payment upgrades the event only once', function (
         ->and($upgrades->confirmPending($purchase, '1001'))->toBeTrue()
         ->and($upgrades->confirmPending($purchase, '2002'))->toBeFalse()
         ->and($event->refresh()->effectivePlan()->slug)->toBe('intermediate')
-        ->and($event->guest_count)->toBe(100);
+        ->and($event->guest_count)->toBe(16);
 });
 
 test('a plan payment that arrives after planning is held for review', function (): void {

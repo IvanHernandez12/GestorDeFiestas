@@ -65,13 +65,13 @@ function subscribe(plan) {
             <header class="relative max-w-2xl overflow-hidden rounded-3xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/40 to-violet-50/50 p-6 shadow-sm sm:p-8">
                 <AppIcon name="sparkles" :size="120" :stroke-width="1" class="pointer-events-none absolute -right-4 -top-7 text-blue-200/60" />
                 <p class="relative text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Planes</p>
-                <h1 class="relative mt-2 text-3xl font-bold tracking-tight text-slate-950">Un plan para cada evento</h1>
-                <p class="relative mt-2 max-w-xl text-sm leading-6 text-slate-600">El precio es por evento y depende de cuántos invitados esperas. Al ampliar pagas solo la diferencia y conservas tus datos.</p>
+                <h1 class="relative mt-2 text-3xl font-bold tracking-tight text-slate-950">Un plan para todos tus eventos</h1>
+                <p class="relative mt-2 max-w-xl text-sm leading-6 text-slate-600">Cada plan cubre varios eventos a la vez y fija cuántos invitados admite cada uno. Al ampliar pagas solo la diferencia, se actualizan tus eventos en curso y conservas tus datos. La cobertura dura mientras esté en curso el evento desde el que se pagó.</p>
                 <p v-if="activeEvent" class="relative mt-3 text-sm text-slate-700">Evento en curso: <Link :href="`/events/${activeEvent.id}`" class="font-bold text-blue-700 hover:underline">{{ activeEvent.name }}</Link> · {{ activeEvent.phase_label }}</p>
                 <p v-else class="relative mt-3 text-sm text-slate-700">Crea un evento para poder ampliar su plan. <Link href="/events/create" class="font-bold text-blue-700 hover:underline">Crear evento</Link></p>
                 <div v-if="currentPlan" class="relative mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
                     <AppIcon name="check" :size="13" />
-                    {{ activeEvent ? 'Plan del evento' : 'Plan inicial' }}: {{ currentPlan.name }}
+                    {{ activeEvent ? 'Plan de tu evento' : 'Plan inicial' }}: {{ currentPlan.name }}
                 </div>
             </header>
 
@@ -95,7 +95,7 @@ function subscribe(plan) {
                                 {{ plan.name }}
                             </h2>
                             <p class="mt-3 text-3xl font-bold tracking-tight text-slate-950">{{ formatCurrency(plan.price) }}</p>
-                            <p class="mt-1 text-xs text-slate-500">{{ plan.is_free ? 'Sin costo' : 'MXN por evento · pago simulado' }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ plan.is_free ? 'Sin costo' : 'MXN · pago simulado' }}</p>
                         </div>
                         <StatusBadge v-if="plan.id === currentPlanId" status="current" show-icon />
                         <StatusBadge v-else-if="plan.slug === 'advanced'" status="premium" show-icon />

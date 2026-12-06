@@ -93,6 +93,30 @@ class FloorPlanService
     }
 
     /**
+     * Impide agregar sillas que no caben en el salón. Reducirlas siempre se permite, y un evento
+     * que ya tenía contratados más invitados que el cupo conserva ese total como tope.
+     *
+     * @throws ValidationException
+     */
+    public function assertSeatsFit(Event $event, int $previousSeats): void
+    {
+        $venue = $event->venue()->first();
+
+        if ($venue === null || ! $venue->capacity) {
+            return;
+        }
+
+        $seats = (int) $event->tables()->sum('capacity');
+        $limit = max((int) $venue->capacity, (int) $event->guest_count);
+
+        if ($seats > $previousSeats && $seats > $limit) {
+            throw ValidationException::withMessages([
+                'capacity' => "El salón «{$venue->name}» admite máximo {$venue->capacity} personas: con este cambio habría {$seats} sillas.",
+            ]);
+        }
+    }
+
+    /**
      * Coloca un elemento nuevo en el lugar pedido o, si está ocupado, en el primer hueco libre.
      */
     public function place(Event $event, Table|EventSpace $item): void
@@ -172,6 +196,7 @@ class FloorPlanService
         DB::transaction(function () use ($event, $tables, $spaces, $guests): void {
             Event::query()->whereKey($event->id)->lockForUpdate()->first();
             $this->guardStage($event, $spaces);
+            $previousSeats = (int) $event->tables()->sum('capacity');
 
             $changed = [
                 ...$this->syncItems($event->tables()->get(), $tables, fn (): Table => $event->tables()->make(), 'table_number'),
@@ -182,6 +207,7 @@ class FloorPlanService
                 $this->assertFree($event, $item);
             }
 
+            $this->assertSeatsFit($event, $previousSeats);
             $this->seat($event, $guests);
         });
     }

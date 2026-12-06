@@ -2,8 +2,9 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Renderiza y organiza mesas, espacios y sillas reservadas en el plano del salón.
  */
 
@@ -748,6 +749,9 @@ function handleKeydown(event) {
     if (hasModifier && (key === 'z' || key === 'y')) {
         event.preventDefault();
         (key === 'y' || event.shiftKey) ? redo() : undo();
+    } else if ((key === 'delete' || key === 'backspace') && isOnCanvas && selection.value.length) {
+        event.preventDefault();
+        requestDeleteSelection();
     } else if (hasModifier && key === 'd' && selection.value.length) {
         event.preventDefault();
         duplicateSelection();
@@ -786,6 +790,9 @@ onBeforeUnmount(() => {
     flushNudge();
     window.removeEventListener('keydown', handleKeydown);
 });
+
+const venueCapacity = computed(() => Number(props.event.venue?.capacity) || 0);
+const isOverVenue = computed(() => venueCapacity.value > 0 && canvasStats.value.capacity > venueCapacity.value);
 
 const canvasStats = computed(() => {
     const tableIds = new Set(tableNodes.value.map((table) => Number(table.id)));
@@ -954,6 +961,43 @@ function deleteSpace(space) {
     }, { failureTitle: 'No fue posible eliminar el espacio' });
 }
 
+/** Elementos seleccionados que pueden eliminarse: el escenario principal siempre se queda. */
+const deletableNodes = computed(() => selectedNodes.value.filter((node) => node.item.type !== 'main_stage'));
+
+/** Pide confirmación para eliminar todo lo seleccionado. */
+function requestDeleteSelection() {
+    const targets = deletableNodes.value;
+
+    if (!targets.length || props.readOnly) {
+        return;
+    }
+
+    if (targets.length === 1) {
+        requestDelete(targets[0].item, targets[0].isTable ? 'table' : 'space');
+    } else {
+        requestDelete(targets, 'selection');
+    }
+}
+
+/** Elimina varias mesas y espacios en un solo paso, que puede deshacerse. */
+function deleteNodes(targets) {
+    const idsOf = (isTable) => new Set(targets.filter((node) => node.isTable === isTable).map((node) => node.item.id));
+    const tableIds = idsOf(true);
+    const spaceIds = idsOf(false);
+    const guestIds = props.guests.filter((guest) => tableIds.has(Number(guest.table_id))).map((guest) => guest.id);
+    const current = snapshot();
+    const state = {
+        tables: current.tables.filter((table) => !tableIds.has(table.id)),
+        spaces: current.spaces.filter((space) => !spaceIds.has(space.id)),
+        guests: [],
+    };
+
+    return perform(async () => {
+        await applySnapshot(state);
+        notify.success('Elementos eliminados', `${targets.length} elementos quitados del plano.`);
+    }, { guestIds, failureTitle: 'No fue posible eliminar la selección' });
+}
+
 function requestDelete(tableOrSpace, type) {
     if (isSaving.value) {
         return;
@@ -975,7 +1019,9 @@ async function confirmDelete() {
         return;
     }
 
-    if (target.type === 'table') {
+    if (target.type === 'selection') {
+        await deleteNodes(target.item);
+    } else if (target.type === 'table') {
         await deleteTable(target.item);
     } else {
         await deleteSpace(target.item);
@@ -984,12 +1030,16 @@ async function confirmDelete() {
     pendingDeletion.value = null;
 }
 
-const deletionTitle = computed(() => (pendingDeletion.value?.type === 'space' ? 'Eliminar espacio' : 'Eliminar mesa'));
+const deletionTitle = computed(() => ({ space: 'Eliminar espacio', selection: 'Eliminar selección' })[pendingDeletion.value?.type] ?? 'Eliminar mesa');
 const deletionMessage = computed(() => {
     const target = pendingDeletion.value;
 
     if (!target) {
         return '';
+    }
+
+    if (target.type === 'selection') {
+        return `Se eliminarán ${target.item.length} elementos del plano y se liberarán los asientos de sus mesas. Puedes recuperarlos con Deshacer mientras sigas en el plano.`;
     }
 
     return target.type === 'space'
@@ -1165,7 +1215,7 @@ function seatLabelConfig(table, seatNumber, guest) {
             </div>
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                 <p class="text-xs font-semibold text-slate-500">Capacidad</p>
-                <p class="mt-1 text-xl font-bold text-slate-950">{{ canvasStats.capacity }}</p>
+                <p class="mt-1 text-xl font-bold" :class="isOverVenue ? 'text-rose-600' : 'text-slate-950'">{{ canvasStats.capacity }}<span v-if="venueCapacity" class="ml-1 text-xs font-semibold text-slate-500">/ cupo del salón {{ venueCapacity }}</span></p>
             </div>
             <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                 <p class="text-xs font-semibold text-slate-500">Asignados</p>
@@ -1176,6 +1226,10 @@ function seatLabelConfig(table, seatNumber, guest) {
                 <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-500 transition-[width] duration-500" :style="{ width: `${canvasStats.occupancy}%` }"></div></div>
             </div>
         </div>
+
+        <p v-if="!readOnly && isOverVenue" class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="status">
+            <AppIcon name="alert-triangle" :size="16" />Hay más sillas que el cupo del salón. Selecciona las mesas sobrantes y usa «Eliminar»; ajusta el total de invitados en Info.
+        </p>
 
         <div v-if="!readOnly && misplacedCount" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
             <span class="inline-flex items-center gap-2 font-semibold"><AppIcon name="alert-triangle" :size="16" />{{ misplacedCount }} elementos están encimados o fuera del plano.</span>
@@ -1206,6 +1260,7 @@ function seatLabelConfig(table, seatNumber, guest) {
                 <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-blue-300 hover:text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-700" :disabled="!canUndo || isSaving" title="Deshacer (Ctrl+Z)" @click="undo">↶ Deshacer</button>
                 <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-blue-300 hover:text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-700" :disabled="!canRedo || isSaving" title="Rehacer (Ctrl+Y)" @click="redo">↷ Rehacer</button>
                 <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-blue-300 hover:text-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-700" :disabled="!selectedNodes.length || isSaving" title="Duplicar (Ctrl+D)" @click="duplicateSelection"><AppIcon name="copy" :size="14" />Duplicar</button>
+                <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-bold text-white transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-100 disabled:cursor-not-allowed disabled:opacity-40" :disabled="!deletableNodes.length || isSaving" title="Eliminar mesas o espacios seleccionados (Supr)" @click="requestDeleteSelection"><AppIcon name="trash" :size="14" />Eliminar{{ deletableNodes.length > 1 ? ` (${deletableNodes.length})` : '' }}</button>
                 <span class="mx-1 hidden h-7 w-px bg-slate-200 sm:block"></span>
                 <select v-model="chosenTemplate" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50" aria-label="Plantilla de acomodo">
                     <option v-for="option in templateOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -1339,7 +1394,7 @@ function seatLabelConfig(table, seatNumber, guest) {
             <p class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-500">
                 <span v-for="category in categoryLegend" :key="category.id" class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full ring-1 ring-black/10" :style="{ backgroundColor: category.color || '#475569' }"></span>{{ category.name }}</span>
                 <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full border-2 border-slate-400 bg-white"></span>Silla libre</span>
-                <span class="ml-auto">{{ readOnly ? 'Rueda: zoom · Arrastra el fondo: desplazar' : 'Rueda: zoom · Arrastra el fondo: desplazar · Esquinas azules: tamaño · Shift+clic: varios · Flechas: mover · Ctrl+Z / Ctrl+Y · Ctrl+D' }}</span>
+                <span class="ml-auto">{{ readOnly ? 'Rueda: zoom · Arrastra el fondo: desplazar' : 'Rueda: zoom · Arrastra el fondo: desplazar · Esquinas azules: tamaño · Shift+clic: varios · Flechas: mover · Supr: eliminar · Ctrl+Z / Ctrl+Y · Ctrl+D' }}</span>
             </p>
         </div>
 

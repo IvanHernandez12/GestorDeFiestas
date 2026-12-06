@@ -27,7 +27,7 @@ class PlanSeeder extends Seeder
     public function run(): void
     {
         foreach (config('business.plans') as $slug => $definition) {
-            unset($definition['features']);
+            unset($definition['features'], $definition['max_events']);
 
             Plan::query()->updateOrCreate(['slug' => $slug], $definition);
         }

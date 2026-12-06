@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
                             Planes adaptados a tu escala
                         </h2>
                         <p class="mt-4 text-base text-ink-muted sm:text-lg">
-                            Tarifas claras por evento en Moneda Nacional ($ MXN). Sin comisiones ocultas ni sorpresas.
+                            Tarifas claras en Moneda Nacional ($ MXN). Sin comisiones ocultas ni sorpresas.
                         </p>
                     </div>
 
@@ -634,7 +634,7 @@ onBeforeUnmount(() => {
                                 <div class="my-6">
                                     <div class="flex items-baseline gap-1">
                                         <span class="whitespace-nowrap text-3xl font-extrabold tracking-tight sm:text-4xl" :class="plan.isHighlighted ? 'text-brand-600' : 'text-ink-heading'">{{ plan.priceLabel }}</span>
-                                        <span class="text-sm font-semibold text-ink-muted">MXN / evento</span>
+                                        <span class="text-sm font-semibold text-ink-muted">MXN</span>
                                     </div>
                                     <div class="mt-2 inline-block rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
                                         Capacidad: Hasta {{ plan.max_guests }} invitados

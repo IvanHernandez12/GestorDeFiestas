@@ -8,7 +8,7 @@
  * @descripción Permite editar los datos del evento durante la planeación, excepto la fecha.
  */
 
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import LoadingSpinner from './LoadingSpinner.vue';
 import { requestApi } from '../composables/useApi';
@@ -28,6 +28,9 @@ const form = reactive({
 const venues = ref([]);
 const isSaving = ref(false);
 const error = ref('');
+const selectedVenue = computed(() => venues.value.find((venue) => venue.id === form.venue_id) ?? null);
+/** Máximo contratable: el menor entre el plan y el cupo del salón elegido. */
+const maxGuests = computed(() => Math.min(props.event.plan.max_guests, Number(selectedVenue.value?.capacity) || props.event.plan.max_guests));
 
 async function save() {
     error.value = '';
@@ -74,11 +77,11 @@ const field = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py
         <p v-if="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{{ error }}</p>
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="text-sm font-semibold text-slate-700">Nombre<input v-model="form.name" required maxlength="255" :class="field"></label>
-            <label class="text-sm font-semibold text-slate-700">Invitados (máximo {{ event.plan.max_guests }})<input v-model="form.guest_count" type="number" required min="1" :max="event.plan.max_guests" :class="field"></label>
+            <label class="text-sm font-semibold text-slate-700">Invitados (máximo {{ maxGuests }})<input v-model="form.guest_count" type="number" required min="1" :max="maxGuests" :class="field"></label>
             <label class="text-sm font-semibold text-slate-700">Salón
                 <select v-model="form.venue_id" :class="field">
                     <option value="">Por definir</option>
-                    <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
+                    <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}{{ venue.capacity ? ` (cupo ${venue.capacity})` : '' }}</option>
                 </select>
             </label>
             <label v-if="event.permissions.viewBudget" class="text-sm font-semibold text-slate-700">Presupuesto total (MXN)<input v-model="form.total_budget" type="number" min="5000" max="100000000" placeholder="Mínimo 5,000" :class="field"></label>

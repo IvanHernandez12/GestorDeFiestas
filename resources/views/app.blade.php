@@ -15,6 +15,9 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
+        <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="48x48">
+        <link rel="icon" type="image/png" href="{{ asset('images/favicon-192.png') }}" sizes="192x192">
+        <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}">
         <title inertia>{{ config('app.name', 'Bigbitbyte') }}</title>
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])

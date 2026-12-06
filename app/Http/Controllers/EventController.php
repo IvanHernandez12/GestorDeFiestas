@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Lista, crea y muestra eventos del usuario autenticado.
  */
@@ -16,8 +16,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\GuestCategory;
-use App\Models\Plan;
 use App\Models\User;
+use App\Models\Venue;
 use App\Services\EventAccess;
 use App\Services\EventActivityLogger;
 use App\Services\EventLifecycle;
@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as ValidationValidator;
 
 class EventController extends Controller
@@ -154,6 +155,15 @@ class EventController extends Controller
         });
 
         $validated = $validator->validate();
+        $venueError = $planLimitService->venueCapacityError(
+            Venue::query()->find($validated['venue_id'] ?? null),
+            (int) $validated['guest_count'],
+        );
+
+        if ($venueError !== null) {
+            throw ValidationException::withMessages(['venue_id' => $venueError]);
+        }
+
         $guestCategories = $validated['guest_categories'] ?? [];
         unset($validated['guest_categories'], $validated['date_confirmed']);
         $validated['total_budget'] ??= 0;
@@ -166,13 +176,14 @@ class EventController extends Controller
                 abort(403, $limitError);
             }
 
+            $accountPlan = $planLimitService->accountPlan($lockedUser);
             $event = $lockedUser->events()->create([
                 ...$validated,
                 'public_uuid' => (string) Str::uuid(),
-                'plan_id' => Plan::free()->id,
+                'plan_id' => $accountPlan->id,
                 'date_confirmed_at' => now(),
             ]);
-            $logger->log($event, 'event_created', 'Evento creado y fecha confirmada.', $lockedUser);
+            $logger->log($event, 'event_created', "Evento creado con Plan {$accountPlan->name} y fecha confirmada.", $lockedUser);
 
             $usedColors = [];
 

@@ -112,7 +112,7 @@ class PaymentSimulationControllerTest extends TestCase
             ->post('/simulate-payment/confirm', ['type' => 'plan', 'id' => $plan->id, 'token' => $token])
             ->assertRedirect("/events/{$event->id}");
 
-        $this->assertDatabaseHas('events', ['id' => $event->id, 'plan_id' => $plan->id, 'guest_count' => 50]);
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'plan_id' => $plan->id, 'guest_count' => 10]);
         $this->assertDatabaseHas('plan_purchases', ['event_id' => $event->id, 'to_plan_id' => $plan->id, 'amount' => 100]);
     }
 

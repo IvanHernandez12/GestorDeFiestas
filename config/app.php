@@ -66,6 +66,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Dirección con la que los invitados abren sus enlaces y QR. Vacía: la que usa el organizador.
+    'public_url' => env('APP_PUBLIC_URL'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

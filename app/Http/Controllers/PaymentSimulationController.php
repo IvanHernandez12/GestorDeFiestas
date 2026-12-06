@@ -20,7 +20,6 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\BudgetService;
 use App\Services\EventActivityLogger;
-use App\Services\EventLifecycle;
 use App\Services\PlanUpgradeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +36,7 @@ class PaymentSimulationController extends Controller
     /**
      * Presenta el pago de prueba para un paquete o plan.
      */
-    public function show(Request $request, EventLifecycle $lifecycle, PlanUpgradeService $upgrades): Response|RedirectResponse
+    public function show(Request $request, PlanUpgradeService $upgrades): Response|RedirectResponse
     {
         abort_unless(config('services.payments.simulation'), 404);
 
@@ -73,7 +72,7 @@ class PaymentSimulationController extends Controller
         }
 
         $plan = Plan::query()->whereKey($validated['id'])->where('is_free', false)->firstOrFail();
-        $event = $lifecycle->activeEventFor($user);
+        $event = $upgrades->targetEventFor($user);
         $error = $event === null ? 'Crea un evento antes de ampliar su plan.' : $upgrades->upgradeError($event, $plan);
 
         if ($error !== null) {
@@ -126,7 +125,7 @@ class PaymentSimulationController extends Controller
             $event = $user->events()->findOrFail((int) ($intent['event_id'] ?? 0));
             $upgrades->upgrade($user, $event, $plan);
 
-            return to_route('web.events.show', ['eventId' => $event->id])->with('status', 'Plan actualizado.');
+            return to_route('web.events.show', ['eventId' => $event->id])->with('status', "Plan {$plan->name} activo: hasta {$plan->maxEvents()} eventos a la vez y {$plan->max_guests} invitados por evento. Ajusta el total en Info → Editar evento.");
         }
 
         DB::transaction(function () use ($validated, $user, $logger, $budget): void {

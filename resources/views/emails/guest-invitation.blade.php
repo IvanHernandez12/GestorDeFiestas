@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 25/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Plantilla del correo con la invitación personal y el QR del invitado.
  */
@@ -51,8 +53,9 @@
                             </table>
 
                             <div style="margin:28px 0;text-align:center;">
-                                <img src="{{ $qrDataUrl }}" alt="Código QR de {{ $guestName }}" width="220" height="220" style="display:inline-block;border:1px solid #cbd5e1;border-radius:12px;">
-                                <p style="margin:10px 0 0;font-size:13px;color:#64748b;">Escanea este QR con la app de invitados.</p>
+                                {{-- Imagen adjunta al correo: Gmail y Outlook no muestran imágenes incrustadas como texto base64. --}}
+                                <img src="{{ $message->embedData($qrImage, 'invitacion-qr.png', 'image/png') }}" alt="Código QR de {{ $guestName }}" width="220" height="220" style="display:inline-block;border:1px solid #cbd5e1;border-radius:12px;">
+                                <p style="margin:10px 0 0;font-size:13px;color:#64748b;">Es tu código personal: escanéalo para ver los detalles del evento y preséntalo en el acceso.</p>
                             </div>
 
                             <p style="margin:0 0 12px;text-align:center;">
