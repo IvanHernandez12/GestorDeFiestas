@@ -7,7 +7,7 @@
  *
  * @creado 24/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Define los parámetros de configuración de app.
  */
@@ -25,7 +25,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Bigbitbyte'),
 
     /*
     |--------------------------------------------------------------------------
@@ -90,7 +90,7 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    'locale' => env('APP_LOCALE', 'es'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 

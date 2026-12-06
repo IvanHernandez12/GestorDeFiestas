@@ -1,9 +1,10 @@
 <script setup>
 /**
  * @empresa Bigbitbyte
- * @autor Claude AI
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
  * @creado 02/diciembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Permite editar los datos del evento durante la planeación, excepto la fecha.
  */
 

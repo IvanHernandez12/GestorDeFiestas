@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Permite al superadministrador administrar usuarios y proveedores.
  */
@@ -30,6 +32,9 @@ use Inertia\Response;
 
 class AdminUserController extends Controller
 {
+    /**
+     * Lista las cuentas con sus filtros y totales por tipo.
+     */
     public function index(Request $request): Response
     {
         $filters = $request->validate([
@@ -62,6 +67,9 @@ class AdminUserController extends Controller
         ]);
     }
 
+    /**
+     * Crea una cuenta y, si es de proveedor, su perfil.
+     */
     public function store(Request $request, ProviderCatalog $catalog): RedirectResponse
     {
         $data = $this->validated($request);
@@ -88,6 +96,9 @@ class AdminUserController extends Controller
         return back();
     }
 
+    /**
+     * Actualiza una cuenta sin permitir que el administrador se quite el acceso.
+     */
     public function update(Request $request, User $user, ProviderCatalog $catalog): RedirectResponse
     {
         $data = $this->validated($request, $user);

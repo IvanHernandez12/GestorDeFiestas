@@ -7,13 +7,14 @@
  *
  * @creado 20/noviembre/2026
  *
- * @modificado 26/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Representa a un invitado, su código QR, su silla y su respuesta a la invitación.
  */
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,7 +27,10 @@ class Guest extends Model
     public const STATUS_REJECTED = 'rejected';
 
     /** @var list<string> */
-    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'qr_token', 'invitation_status', 'table_id', 'seat_number', 'attended_at'];
+    protected $fillable = ['event_id', 'name', 'email', 'category_id', 'guest_category_id', 'qr_token', 'invitation_status', 'table_id', 'seat_number', 'attended_at'];
+
+    /** @var list<string> */
+    protected $appends = ['category_id'];
 
     /** @return list<string> */
     public static function statuses(): array
@@ -34,6 +38,9 @@ class Guest extends Model
         return [self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_REJECTED];
     }
 
+    /**
+     * Texto visible de un estado de invitación.
+     */
     public static function statusLabel(string $status): string
     {
         return match ($status) {
@@ -52,13 +59,26 @@ class Guest extends Model
     /** @return BelongsTo<GuestCategory, $this> */
     public function category(): BelongsTo
     {
-        return $this->belongsTo(GuestCategory::class, 'category_id');
+        return $this->belongsTo(GuestCategory::class, 'guest_category_id');
     }
 
     /** @return BelongsTo<Table, $this> */
     public function table(): BelongsTo
     {
         return $this->belongsTo(Table::class);
+    }
+
+    /**
+     * Mantiene el nombre category_id que consumen la web y la aplicación móvil.
+     *
+     * @return Attribute<int|null, mixed>
+     */
+    protected function categoryId(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): ?int => isset($this->attributes['guest_category_id']) ? (int) $this->attributes['guest_category_id'] : null,
+            set: fn (mixed $value): array => ['guest_category_id' => $value],
+        );
     }
 
     /** @return array<string, string> */

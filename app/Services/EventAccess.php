@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Cruza la etapa del evento con los módulos del plan para decidir permisos.
  */
@@ -19,8 +21,14 @@ use App\Models\Event;
 
 class EventAccess
 {
+    /**
+     * Recibe el servicio de ciclo de vida.
+     */
     public function __construct(private EventLifecycle $lifecycle) {}
 
+    /**
+     * Indica si la acción está permitida para el evento.
+     */
     public function allows(Event $event, string $ability): bool
     {
         return $this->denialMessage($event, $ability) === null;

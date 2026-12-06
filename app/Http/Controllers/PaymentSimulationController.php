@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * @empresa Bigbitbyte
+ *
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @creado 24/noviembre/2026
+ *
+ * @modificado 05/diciembre/2026
+ *
+ * @descripción Muestra y confirma los pagos simulados de paquetes y planes.
+ */
+
 namespace App\Http\Controllers;
 
 use App\Models\Event;

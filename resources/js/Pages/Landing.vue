@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 29/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Página pública de bienvenida (landing page) para Gestor de Fiestas by BigBitByte.
  */
 
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
                                 <!-- FLOATING WIDGET 1 -->
                                 <div class="absolute top-4 left-4 flex items-center gap-3 rounded-2xl border border-white/60 bg-white/95 px-4 py-2.5 shadow-xl backdrop-blur-md sm:top-6 sm:left-6">
                                     <div class="flex h-8 w-8 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-brand-600">
-                                        <span class="material-symbols-outlined text-lg font-bold">table_restaurant</span>
+                                        <AppIcon name="table" :size="18" />
                                     </div>
                                     <div class="text-left">
                                         <div class="text-[11px] font-bold tracking-wider text-ink-muted uppercase">Mapeo de Salón Activo</div>
@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
                                     </div>
                                     <div class="pr-2 text-left">
                                         <div class="inline-flex items-center gap-1 rounded bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                                            <span class="material-symbols-outlined text-xs">bolt</span> PASE QR
+                                            <AppIcon name="sparkles" :size="12" /> PASE QR
                                         </div>
                                         <div class="mt-0.5 text-xs font-bold text-ink-heading">Acceso QR Verificado</div>
                                         <div class="text-[11px] text-ink-muted">Mesa 14 • Familia Morales</div>
@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">dashboard</span>
+                                    <AppIcon name="layout-grid" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 01</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Dashboard Ejecutivo &amp; Folios Auditables</h3>
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
                                 <span>Control Consolidado</span>
-                                <span class="material-symbols-outlined text-base">arrow_forward</span>
+                                <AppIcon name="arrow-right" :size="16" />
                             </div>
                         </div>
 
@@ -434,7 +434,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">group</span>
+                                    <AppIcon name="users" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 02</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Padrón &amp; Priorización Inteligente</h3>
@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">grid_view</span>
+                                    <AppIcon name="layout-grid" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 03</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Diseñador 2D &amp; Croquis de Salón</h3>
@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
                                 <span>Mapeo Asiento por Asiento</span>
-                                <span class="material-symbols-outlined text-base">check_circle</span>
+                                <AppIcon name="check" :size="16" />
                             </div>
                         </div>
 
@@ -474,7 +474,7 @@ onBeforeUnmount(() => {
                             <div class="flex flex-col justify-between p-7 sm:col-span-7 sm:p-9">
                                 <div>
                                     <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                        <span class="material-symbols-outlined text-2xl">qr_code_scanner</span>
+                                        <AppIcon name="qr-code" :size="24" />
                                     </div>
                                     <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 04 • Destacado</span>
                                     <h3 class="mt-1 mb-3 text-2xl font-bold text-ink-heading">Control de Acceso &amp; Acreditación Digital QR</h3>
@@ -484,7 +484,7 @@ onBeforeUnmount(() => {
                                 </div>
                                 <div class="mt-6 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
                                     <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                                        <span class="material-symbols-outlined text-sm">bolt</span> Sin demoras
+                                        <AppIcon name="sparkles" :size="14" /> Sin demoras
                                     </span>
                                 </div>
                             </div>
@@ -503,7 +503,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">account_balance_wallet</span>
+                                    <AppIcon name="wallet" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 05</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Checklist &amp; Control Presupuestal</h3>
@@ -512,7 +512,7 @@ onBeforeUnmount(() => {
                                 </p>
                             </div>
                             <div class="mt-6 flex items-center justify-end border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
-                                <span class="material-symbols-outlined text-base">receipt_long</span>
+                                <AppIcon name="chart" :size="16" />
                             </div>
                         </div>
 
@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">storefront</span>
+                                    <AppIcon name="building" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 06</span>
                                 <h3 class="mt-1 mb-3 text-xl font-bold text-ink-heading">Marketplace de Proveedores Verificados</h3>
@@ -530,7 +530,7 @@ onBeforeUnmount(() => {
                             </div>
                             <div class="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand-600">
                                 <span>10% desde plan Intermedio</span>
-                                <span class="material-symbols-outlined text-base">verified</span>
+                                <AppIcon name="shield" :size="16" />
                             </div>
                         </div>
 
@@ -538,7 +538,7 @@ onBeforeUnmount(() => {
                         <div class="group flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm transition-all duration-300 hover:shadow-loom sm:p-8 md:col-span-2">
                             <div>
                                 <div class="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-                                    <span class="material-symbols-outlined text-2xl">photo_library</span>
+                                    <AppIcon name="image" :size="24" />
                                 </div>
                                 <span class="text-[11px] font-bold tracking-wider text-brand-600 uppercase">Módulo 07</span>
                                 <h3 class="mt-1 mb-3 text-2xl font-bold text-ink-heading">Álbum Digital &amp; Evidencias en Vivo</h3>
@@ -642,7 +642,7 @@ onBeforeUnmount(() => {
                                 </div>
                                 <ul class="space-y-3 border-t border-slate-100 pt-4 text-sm text-ink-body">
                                     <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2.5">
-                                        <span class="material-symbols-outlined shrink-0 text-lg text-brand-600" aria-hidden="true">check_circle</span>
+                                        <AppIcon name="check" :size="18" class="shrink-0 text-brand-600" />
                                         <span>{{ feature }}</span>
                                     </li>
                                 </ul>
@@ -746,12 +746,12 @@ onBeforeUnmount(() => {
                     <div class="flex items-center justify-between border-b border-slate-100 pb-4">
                         <div class="flex items-center gap-2.5">
                             <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 font-bold text-brand-600">
-                                <span class="material-symbols-outlined text-lg">play_arrow</span>
+                                <AppIcon name="arrow-right" :size="18" />
                             </div>
                             <h3 id="demo-modal-title" class="text-lg font-bold text-ink-heading">Ver Demostración Guiada</h3>
                         </div>
                         <button type="button" aria-label="Cerrar demostración" class="text-slate-400 hover:text-ink-heading" @click="closeDemoModal">
-                            <span class="material-symbols-outlined text-xl">close</span>
+                            <AppIcon name="x" :size="20" />
                         </button>
                     </div>
 

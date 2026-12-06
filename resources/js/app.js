@@ -1,3 +1,11 @@
+/**
+ * @empresa Bigbitbyte
+ * @autor Ivan Hernandez Hinojosa
+ * @creado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Arranca la aplicación Inertia con Vue y los componentes globales.
+ */
+
 import '../css/app.css';
 import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';

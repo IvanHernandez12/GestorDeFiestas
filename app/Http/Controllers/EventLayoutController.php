@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Guarda el plano completo (deshacer, mover en grupo) y aplica plantillas de acomodo.
  */
@@ -24,8 +26,14 @@ use Illuminate\Validation\Rule;
 
 class EventLayoutController extends Controller
 {
+    /**
+     * Recibe el servicio que valida el plano.
+     */
     public function __construct(private FloorPlanService $floorPlan) {}
 
+    /**
+     * Guarda en bloque posiciones y medidas del plano.
+     */
     public function update(Request $request, int $eventId): JsonResponse
     {
         $event = $this->event($request, $eventId);
@@ -61,6 +69,9 @@ class EventLayoutController extends Controller
         return $this->layout($event);
     }
 
+    /**
+     * Reacomoda el plano con una de las plantillas disponibles.
+     */
     public function applyTemplate(Request $request, int $eventId): JsonResponse
     {
         $event = $this->event($request, $eventId);
@@ -71,6 +82,9 @@ class EventLayoutController extends Controller
         return $this->layout($event);
     }
 
+    /**
+     * Obtiene el evento propio con permiso para editar el plano.
+     */
     private function event(Request $request, int $eventId): Event
     {
         $user = $request->user();
@@ -82,6 +96,9 @@ class EventLayoutController extends Controller
         return $event;
     }
 
+    /**
+     * Devuelve el estado actual de mesas y espacios.
+     */
     private function layout(Event $event): JsonResponse
     {
         return response()->json([

@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Antigravity AI
+ * @autor Jorge Darien Cabrera Bastidas
+ *
+ * @asistencia Antigravity (IA)
  *
  * @creado 29/noviembre/2026
  *
- * @modificado 29/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Agrega el campo color a las categorías de invitados.
  */

@@ -1,8 +1,9 @@
 /**
  * @empresa Bigbitbyte
- * @autor Claude AI
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
  * @creado 02/diciembre/2026
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Geometría de colisiones, rejilla y guías del plano. Debe coincidir con app/Services/FloorPlanService.php.
  */
 

@@ -1,58 +1,56 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<p align="center"><img src="public/references/LogoBigBitByte.png" alt="Logo de Bigbitbyte" width="120"></p>
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+# Bigbitbyte — Gestor de eventos
 
-## About Laravel
+Sistema web para planear eventos: invitados e invitaciones con QR, croquis 2D del salón, presupuesto, paquetes de proveedores, planes por evento y administración de cuentas.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Equipo:** Carlos González Laines · Jorge Darien Cabrera Bastidas · Ivan Hernández Hinojosa
+La aplicación móvil para invitados se mantiene fuera de este repositorio.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Tecnología
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+PHP 8.3+ · Laravel 13 · Inertia + Vue 3 · Tailwind CSS 4 · Konva · MySQL 8 (entrega) · SQLite (desarrollo y pruebas)
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Instalación
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+npm run build
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Define `SUPERADMIN_PASSWORD` en `.env` antes de sembrar la cuenta superadministradora.
 
-## Contributing
+### MySQL
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+1. Cambia las contraseñas de `database_scripts/00_crear_base_usuarios_y_roles.sql` en una copia local y ejecútala como `root`.
+2. Ejecuta las migraciones con `DB_ADMIN`.
+3. Configura la aplicación con `DB_CONNECTION=mysql`, `DB_DATABASE=bigbitbyte_db` y `DB_USERNAME=DB_DEV`.
 
-## Code of Conduct
+PHP necesita la extensión `pdo_mysql`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### Docker
 
-## Security Vulnerabilities
+Define `MYSQL_APP_PASSWORD` y `MYSQL_ROOT_PASSWORD` en `.env` y ejecuta `docker compose up --build`. La primera vez, carga los catálogos con `docker compose exec app php artisan db:seed --force`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Calidad
 
-## License
+```bash
+vendor/bin/pest
+vendor/bin/pint
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Documentación
+
+| Tema | Ubicación |
+|---|---|
+| Reglas del sistema | `docs/SPEC.md` |
+| Tareas y definición de terminado | `docs/TASKS.md` |
+| Diccionario de datos y diagrama ER | `docs/base_de_datos/` |
+| Control de cambios de base de datos | `docs/base_de_datos/F-CCBD/` |
+| Scripts SQL y respaldo | `database_scripts/` |
+| Evidencias | `docs/evidencias/` |

@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Representa un plan contratable por evento.
  */
@@ -44,6 +46,9 @@ class Plan extends Model
         return self::query()->firstOrCreate(['slug' => $slug], $definition);
     }
 
+    /**
+     * Indica si el plan incluye el módulo.
+     */
     public function hasModule(string $module): bool
     {
         return in_array($module, $this->modules ?? [], true);

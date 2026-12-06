@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Muestra el detalle del evento y sus pestañas de gestión.
  */
 
@@ -48,6 +48,7 @@ watch(
 );
 
 const tabIds = { Invitados: 0, Salón: 1, QR: 2, Seguimiento: 3, Evento: 4, Info: 5 };
+const tabIcons = { Invitados: 'users', Salón: 'layout-grid', QR: 'qr-code', Seguimiento: 'chart', Evento: 'camera', Info: 'info' };
 const permissions = computed(() => props.event.permissions);
 const tabs = computed(() => Object.keys(tabIds).filter((tab) => ({
     Salón: permissions.value.viewLayout,
@@ -688,11 +689,11 @@ async function assignSeatsAutomatically() {
                         :aria-selected="activeTab === tab"
                         :aria-controls="`event-tabpanel-${tabIds[tab]}`"
                         :tabindex="activeTab === tab ? 0 : -1"
-                        class="relative shrink-0 border-b-2 px-4 py-4 text-sm font-semibold transition-all duration-200"
+                        class="relative inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-4 text-sm font-semibold transition-all duration-200"
                         :class="activeTab === tab ? 'border-blue-500 text-blue-600' : 'border-transparent text-slate-500 hover:-translate-y-px hover:text-slate-900'"
                         @click="selectTab(tab, index)"
                         @keydown="handleTabKeydown($event, index)"
-                    >{{ tab }}</button>
+                    ><AppIcon :name="tabIcons[tab]" :size="16" />{{ tab }}</button>
                 </nav>
 
                 <div class="p-5 sm:p-7">

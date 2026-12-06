@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * @empresa Bigbitbyte
+ * @autor Ivan Hernandez Hinojosa
+ * @creado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Compara y contrata los planes por evento.
+ */
+
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';

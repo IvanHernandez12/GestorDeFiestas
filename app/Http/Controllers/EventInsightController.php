@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Entrega el reporte de asistencia y mesas, la bitácora y el asistente de acomodo.
  */
@@ -61,6 +63,9 @@ class EventInsightController extends Controller
         }, "evento-{$event->id}-asistencia.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /**
+     * Entrega la bitácora y el folio del evento.
+     */
     public function activity(Event $event): JsonResponse
     {
         Gate::authorize('viewActivityLog', $event);
@@ -71,6 +76,9 @@ class EventInsightController extends Controller
         ]);
     }
 
+    /**
+     * Sienta a los invitados sin lugar y registra el resultado.
+     */
     public function assignSeats(Request $request, Event $event, SeatingAssistant $assistant, EventActivityLogger $logger): JsonResponse
     {
         Gate::authorize('useSeatingAssistant', $event);

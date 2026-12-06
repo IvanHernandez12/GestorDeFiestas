@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 26/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Representa una categoría priorizada de invitados con invitación grupal.
  */
@@ -57,7 +57,7 @@ class GuestCategory extends Model
     /** @return HasMany<Guest, $this> */
     public function guests(): HasMany
     {
-        return $this->hasMany(Guest::class, 'category_id');
+        return $this->hasMany(Guest::class, 'guest_category_id');
     }
 
     /** @return array<string, string> */

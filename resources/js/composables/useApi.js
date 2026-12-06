@@ -1,3 +1,12 @@
+/**
+ * @empresa Bigbitbyte
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
+ * @creado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Realiza peticiones a la API con protección CSRF.
+ */
+
 function xsrfToken() {
     const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('XSRF-TOKEN='));
 

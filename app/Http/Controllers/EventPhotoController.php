@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Administra la subida y descarga de fotografías del evento.
  */
@@ -29,6 +31,9 @@ use ZipArchive;
 
 class EventPhotoController extends Controller
 {
+    /**
+     * Lista las fotos del álbum y su límite.
+     */
     public function index(Event $event): JsonResponse
     {
         Gate::authorize('viewPhotos', $event);
@@ -43,6 +48,9 @@ class EventPhotoController extends Controller
         ]);
     }
 
+    /**
+     * Guarda una foto subida por el organizador.
+     */
     public function store(Request $request, Event $event, EventPhotoStore $photos): JsonResponse
     {
         Gate::authorize('uploadPhotos', $event);
@@ -67,6 +75,9 @@ class EventPhotoController extends Controller
         return response()->json(['message' => 'Foto recibida.'], 201);
     }
 
+    /**
+     * Entrega el archivo de una foto del evento.
+     */
     public function show(Event $event, EventPhoto $photo): StreamedResponse
     {
         Gate::authorize('viewPhotos', $event);

@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Aplica los límites de creación de eventos e invitados.
  */
@@ -20,6 +22,9 @@ use App\Models\User;
 
 class PlanLimitService
 {
+    /**
+     * Recibe el servicio de ciclo de vida.
+     */
     public function __construct(private EventLifecycle $lifecycle) {}
 
     /**

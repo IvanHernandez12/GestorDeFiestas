@@ -1,3 +1,12 @@
+/**
+ * @empresa Bigbitbyte
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
+ * @creado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Revela elementos al entrar en pantalla.
+ */
+
 let observer = null;
 
 function getDelay(binding) {

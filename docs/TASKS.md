@@ -22,3 +22,14 @@
 - [ ] T13: Vista de Invitación (QR).
 - [ ] T14: Vista de Mapa (Cómo llegar).
 - [ ] T15: Vista de Álbum de fotos.
+
+## Definición de terminado (DoD)
+
+Se copia y se llena en cada pull request:
+
+- [ ] Las pruebas pasan (`vendor/bin/pest`)
+- [ ] El formato pasa (`vendor/bin/pint`)
+- [ ] La interfaz compila (`npm run build`)
+- [ ] Cabeceras y documentación de métodos al día
+- [ ] Si cambió la base: migración, script SQL, diccionario, diagrama y formato F-CCBD
+- [ ] Revisado por un integrante distinto al autor

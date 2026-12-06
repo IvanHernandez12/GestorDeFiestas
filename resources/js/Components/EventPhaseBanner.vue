@@ -1,9 +1,10 @@
 <script setup>
 /**
  * @empresa Bigbitbyte
- * @autor Claude AI
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
  * @creado 02/diciembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Explica la etapa del evento, su plan y qué se puede hacer.
  */
 
