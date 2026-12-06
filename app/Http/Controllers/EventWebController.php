@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -92,19 +94,26 @@ class EventWebController extends Controller
         Gate::authorize('update', $event);
 
         $plan = $event->effectivePlan();
+        $paid = (float) $event->packages()->where('is_paid', true)->sum('estimated_price');
+        $registeredGuests = $event->guests()->count();
+
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'rules' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue_id' => ['sometimes', 'nullable', 'integer', 'exists:venues,id'],
             'total_budget' => $plan->hasModule('budget')
-                ? ['sometimes', 'numeric', 'min:5000', 'max:100000000']
+                ? ['sometimes', 'numeric', 'min:'.max(5000, $paid), 'max:100000000']
                 : ['prohibited'],
-            'guest_count' => ['sometimes', 'integer', 'min:'.max(1, $event->guests()->count()), 'max:'.$plan->max_guests],
+            'guest_count' => ['sometimes', 'integer', 'min:'.max(1, $registeredGuests), 'max:'.$plan->max_guests],
             'event_date' => ['prohibited'],
         ], [
             'event_date.prohibited' => 'La fecha confirmada no puede modificarse.',
             'total_budget.prohibited' => 'Tu plan actual no incluye presupuesto.',
             'guest_count.max' => "Tu plan permite hasta {$plan->max_guests} invitados.",
+            'guest_count.min' => 'El total no puede ser menor que los invitados ya registrados ('.max(1, $registeredGuests).').',
+            'total_budget.min' => $paid > 5000
+                ? 'Ya has pagado $'.number_format($paid, 2).' en paquetes: el presupuesto no puede ser menor.'
+                : 'El presupuesto mínimo es de $5,000.',
         ]);
 
         DB::transaction(function () use ($event, $validated, $tables, $logger, $user, $planLimits): void {

@@ -14,6 +14,17 @@ Cada plan cubre un número de **eventos activos a la vez** y una capacidad de in
 - La compra de planes opera solo en modo simulación (`PAYMENT_SIMULATION=true`).
 - **App Móvil:** Los invitados no tienen login. Acceden mediante un token UUID público generado por el evento.
 
+## Páginas públicas
+- `/` presentación, `/demo` demostración sin registro (datos ficticios en el navegador), `/ayuda`, `/novedades`, `/sitemap.xml` y `/robots.txt`.
+- Documentos: `/privacidad`, `/terminos`, `/nivel-de-servicio` y `/seguridad`; son borrador hasta definir `LEGAL_*` y `LEGAL_APPROVED=true`.
+- Contacto: `POST /contacto` (3 envíos por minuto) guarda en `contact_messages`; el superadministrador los atiende y elimina en `/admin/messages`.
+- Video, WhatsApp, equipo y casos de éxito se muestran solo si hay datos en `config/landing.php`, `config/legal.php` o `.env`.
+
+## Administración de cuentas (superadministrador)
+- `/admin/users`: lista de cuentas con búsqueda y filtros por tipo, estado y eventos, orden y 10, 25 o 50 por página. Los proveedores del catálogo sin cuenta están en su propia pestaña.
+- `/admin/users/{usuario}`: ficha de la cuenta (datos, plan que la cubre, compras de planes) y sus eventos, con búsqueda y filtro por etapa. Desde ahí se edita la cuenta.
+- `/admin/users/{usuario}/events/{evento}`: detalle de solo lectura del evento (salón, presupuesto, categorías, paquetes, invitados paginados con filtros, actividad reciente). No se muestran correos de invitados ni enlaces personales.
+
 ## Ciclo de vida del evento
 La fecha del evento es el Día 0, evaluada en la zona horaria `business.timezone`.
 

@@ -2,6 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Compara y contrata los planes por evento.
@@ -14,6 +15,7 @@ import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import { notify } from '../../composables/useToast';
+import { moduleLabels } from '../../composables/planModules';
 
 const props = defineProps({
     plans: { type: Array, required: true },
@@ -24,7 +26,10 @@ const props = defineProps({
 const isSubmitting = ref(false);
 const submittingPlanId = ref(null);
 const errorMessage = ref('');
-const comparisonFeatures = computed(() => [...new Set(props.plans.flatMap((plan) => plan.features ?? []))]);
+const comparisonRows = [
+    { key: 'max_guests', label: 'Invitados por evento' },
+    { key: 'max_events', label: 'Eventos a la vez' },
+];
 const currentPlan = computed(() => props.plans.find((plan) => plan.id === props.currentPlanId) ?? null);
 
 function formatCurrency(value) {
@@ -144,13 +149,15 @@ function subscribe(plan) {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="feature in comparisonFeatures" :key="feature" class="transition hover:bg-slate-50/70">
-                                <td class="px-5 py-3 font-medium text-slate-700 sm:px-6">{{ feature }}</td>
+                            <tr v-for="row in comparisonRows" :key="row.key" class="transition hover:bg-slate-50/70">
+                                <th scope="row" class="px-5 py-3 font-medium text-slate-700 sm:px-6">{{ row.label }}</th>
+                                <td v-for="plan in plans" :key="plan.id" class="px-5 py-3 text-center font-semibold text-slate-900 sm:px-6">{{ plan[row.key] }}</td>
+                            </tr>
+                            <tr v-for="(label, module) in moduleLabels" :key="module" class="transition hover:bg-slate-50/70">
+                                <th scope="row" class="px-5 py-3 font-medium text-slate-700 sm:px-6">{{ label }}</th>
                                 <td v-for="plan in plans" :key="plan.id" class="px-5 py-3 text-center sm:px-6">
-                                    <span v-if="plan.features.includes(feature)" class="inline-grid size-6 place-items-center rounded-full bg-emerald-50 text-emerald-600" aria-label="Incluido">
-                                        <AppIcon name="check" :size="13" :stroke-width="2.5" />
-                                    </span>
-                                    <span v-else class="text-slate-300" aria-label="No incluido">—</span>
+                                    <span v-if="plan.modules.includes(module)" class="inline-grid size-6 place-items-center rounded-full bg-emerald-50 text-emerald-600"><AppIcon name="check" :size="13" :stroke-width="2.5" /><span class="sr-only">Incluido</span></span>
+                                    <span v-else class="text-slate-400">—<span class="sr-only">No incluido</span></span>
                                 </td>
                             </tr>
                         </tbody>

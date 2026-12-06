@@ -2,6 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 26/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Permite responder la invitación grupal de una categoría y muestra el avance de respuestas.
@@ -10,9 +11,12 @@
 import { computed, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
+import PrivacyNotice from '../../Components/PrivacyNotice.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import { notify } from '../../composables/useToast';
+import { plural, searchable } from '../../composables/text';
+import { requestApi } from '../../composables/useApi';
 
 const props = defineProps({
     publicUuid: { type: String, required: true },
@@ -26,6 +30,10 @@ const responseSuccess = ref('');
 const responseError = ref('');
 const guestSearch = ref('');
 const guestStatusFilter = ref('all');
+const registration = ref({ name: '', email: '' });
+const isRegistering = ref(false);
+const registrationError = ref('');
+const registeredGuest = ref(null);
 const confettiColors = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
 
 const eventDetails = computed(() => invitation.value?.event ?? null);
@@ -42,7 +50,7 @@ const confirmedPercent = computed(() => {
     return total > 0 ? Math.round((confirmed / total) * 100) : 0;
 });
 const filteredGuests = computed(() => {
-    const query = guestSearch.value.trim().toLowerCase();
+    const query = searchable(guestSearch.value);
 
     return guests.value.filter((guest) => {
         const status = guest.status ?? 'pending';
@@ -51,9 +59,10 @@ const filteredGuests = computed(() => {
             return false;
         }
 
-        return !query || String(guest.name ?? '').toLowerCase().includes(query);
+        return searchable(guest.name).includes(query);
     });
 });
+const hasRoom = computed(() => Number(categoryDetails.value?.total ?? 0) < Number(categoryDetails.value?.guest_count ?? 0));
 const mapUrl = computed(() => {
     const query = [venueDetails.value?.name, venueDetails.value?.address].filter(Boolean).join(', ');
 
@@ -150,6 +159,26 @@ async function respond(guest, status) {
     }
 }
 
+async function register() {
+    isRegistering.value = true;
+    registrationError.value = '';
+
+    try {
+        const data = await requestApi(`/api/public/category/${props.publicUuid}/register`, {
+            method: 'POST',
+            body: { name: registration.value.name.trim(), email: registration.value.email.trim() || null },
+        });
+        registeredGuest.value = data.guest;
+        registration.value = { name: '', email: '' };
+        notify.success('Registro completado', 'Ahora confirma tu asistencia desde tu invitación.');
+        invitation.value = await requestApi(`/api/public/categories/${props.publicUuid}`);
+    } catch (error) {
+        registrationError.value = error.message;
+    } finally {
+        isRegistering.value = false;
+    }
+}
+
 onMounted(loadInvitation);
 </script>
 
@@ -187,7 +216,7 @@ onMounted(loadInvitation);
                 <h1 class="mt-3 text-3xl font-bold sm:text-4xl">{{ eventDetails?.name ?? 'Cargando evento…' }}</h1>
                 <p v-if="categoryDetails" class="mt-3 inline-flex items-center gap-2 text-blue-100">
                     <AppIcon name="users" :size="16" />
-                    Categoría {{ categoryDetails.name }} · {{ categoryDetails.total }} invitados
+                    Categoría {{ categoryDetails.name }} · {{ plural(categoryDetails.total, 'invitado') }}
                 </p>
                 <div v-if="guests.length" class="mt-5 max-w-sm rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur">
                     <div class="flex items-center justify-between text-xs font-bold text-blue-50"><span>Confirmaciones</span><span>{{ confirmedPercent }}%</span></div>
@@ -237,9 +266,9 @@ onMounted(loadInvitation);
                         </span>
                         <dt class="mt-3 text-xs font-bold uppercase tracking-wide text-slate-500">Avance</dt>
                         <dd class="mt-2 flex flex-wrap gap-1.5">
-                            <StatusBadge status="confirmed" :label="`${statusCounts.confirmed ?? 0} confirmados`" />
-                            <StatusBadge status="rejected" :label="`${statusCounts.rejected ?? 0} rechazados`" />
-                            <StatusBadge status="pending" :label="`${statusCounts.pending ?? 0} pendientes`" />
+                            <StatusBadge status="confirmed" :label="plural(statusCounts.confirmed, 'confirmado')" />
+                            <StatusBadge status="rejected" :label="plural(statusCounts.rejected, 'rechazado')" />
+                            <StatusBadge status="pending" :label="plural(statusCounts.pending, 'pendiente')" />
                         </dd>
                     </div>
                 </dl>
@@ -262,6 +291,27 @@ onMounted(loadInvitation);
                     <AppIcon name="alert-triangle" :size="17" class="shrink-0" />
                     {{ responseError }}
                 </div>
+
+                <section v-if="isRsvpOpen" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="register-title">
+                    <h2 id="register-title" class="text-xl font-bold text-slate-950">¿No apareces en la lista?</h2>
+                    <div v-if="registeredGuest" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status">
+                        <p class="text-sm font-semibold text-emerald-900">Quedaste registrado como {{ registeredGuest.name }}. Guarda tu invitación personal: ahí confirmas y ves tu lugar.</p>
+                        <a :href="`/invitacion/${registeredGuest.qr_token}`" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700"><AppIcon name="ticket" :size="15" />Abrir mi invitación</a>
+                    </div>
+                    <form v-if="hasRoom" class="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" @submit.prevent="register">
+                        <label class="text-sm font-semibold text-slate-700">Nombre completo
+                            <input v-model="registration.name" type="text" required maxlength="255" autocomplete="name" class="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                        </label>
+                        <label class="text-sm font-semibold text-slate-700">Correo (opcional)
+                            <input v-model="registration.email" type="email" maxlength="255" autocomplete="email" class="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                        </label>
+                        <button type="submit" :disabled="isRegistering" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
+                            <LoadingSpinner v-if="isRegistering" :size="15" label="Registrando" /><AppIcon v-else name="plus" :size="15" />Registrarme
+                        </button>
+                    </form>
+                    <p v-else class="mt-2 text-sm text-slate-600">Este grupo ya completó su cupo. Avisa a quien te invitó.</p>
+                    <p v-if="registrationError" class="mt-3 text-sm font-semibold text-rose-700" role="alert">{{ registrationError }}</p>
+                </section>
 
                 <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -313,6 +363,7 @@ onMounted(loadInvitation);
                     </table>
                 </div>
             </template>
+            <PrivacyNotice data="tu nombre, correo, respuesta, asiento, asistencia y las fotos que subas" purpose="gestionar tu invitación a este evento" />
         </section>
     </main>
 </template>

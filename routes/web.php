@@ -5,37 +5,49 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Define las rutas web de autenticación y administración de eventos.
  */
 
+use App\Http\Controllers\AdminContactController;
+use App\Http\Controllers\AdminEventController;
 use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EventInsightController;
 use App\Http\Controllers\EventLayoutController;
 use App\Http\Controllers\EventPhotoController;
 use App\Http\Controllers\EventSpaceController;
 use App\Http\Controllers\EventWebController;
+use App\Http\Controllers\LandingController;
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\PaymentSimulationController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProviderProfileController;
 use App\Http\Controllers\PublicGuestController;
 use App\Http\Controllers\WebAuthController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
-use Inertia\Response;
 
-Route::get('/', fn (): Response => Inertia::render('Landing', [
-    'plans' => collect(config('business.plans'))->map(fn (array $plan, string $slug): array => [
-        'slug' => $slug,
-        'name' => $plan['name'],
-        'price' => $plan['price'],
-        'max_guests' => $plan['max_guests'],
-        'features' => $plan['features'],
-    ])->values(),
-]))->name('home');
+Route::controller(LandingController::class)->group(function (): void {
+    Route::get('/', 'index')->name('home');
+    Route::get('/demo', 'demo')->name('public.demo');
+    Route::get('/ayuda', 'help')->name('public.help');
+    Route::get('/novedades', 'news')->name('public.news');
+    Route::get('/sitemap.xml', 'sitemap')->name('public.sitemap');
+    Route::get('/robots.txt', 'robots')->name('public.robots');
+});
+
+Route::post('/contacto', [ContactController::class, 'store'])
+    ->middleware('throttle:3,1')
+    ->name('public.contact.store');
+
+Route::get('/{document}', [LegalController::class, 'show'])
+    ->whereIn('document', ['privacidad', 'terminos', 'nivel-de-servicio', 'seguridad'])
+    ->name('legal.show');
 
 Route::get('/invitacion/{qr_token}', [PublicGuestController::class, 'invitation'])
     ->whereUuid('qr_token')
@@ -56,9 +68,21 @@ Route::post('/logout', [WebAuthController::class, 'destroy'])->middleware('auth'
 
 Route::middleware(['auth', 'role:superadmin'])->prefix('admin')->controller(AdminUserController::class)->group(function (): void {
     Route::get('/users', 'index')->name('admin.users.index');
+    Route::get('/users/{user}', 'show')->whereNumber('user')->name('admin.users.show');
     Route::post('/users', 'store')->name('admin.users.store');
     Route::patch('/users/{user}', 'update')->whereNumber('user')->name('admin.users.update');
     Route::patch('/providers/{provider}', 'updateProvider')->whereNumber('provider')->name('admin.providers.update');
+});
+
+Route::middleware(['auth', 'role:superadmin'])->get('/admin/users/{user}/events/{event}', [AdminEventController::class, 'show'])
+    ->whereNumber(['user', 'event'])
+    ->scopeBindings()
+    ->name('admin.users.events.show');
+
+Route::middleware(['auth', 'role:superadmin'])->prefix('admin/messages')->controller(AdminContactController::class)->group(function (): void {
+    Route::get('/', 'index')->name('admin.messages.index');
+    Route::patch('/{message}', 'update')->whereNumber('message')->name('admin.messages.update');
+    Route::delete('/{message}', 'destroy')->whereNumber('message')->name('admin.messages.destroy');
 });
 
 Route::middleware(['auth', 'role:provider'])->controller(ProviderProfileController::class)->group(function (): void {

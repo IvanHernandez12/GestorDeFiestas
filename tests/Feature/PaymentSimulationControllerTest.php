@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 24/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -25,7 +27,7 @@ class PaymentSimulationControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_confirming_an_owned_package_marks_it_as_paid_and_redirects_to_events(): void
+    public function test_confirming_an_owned_package_marks_it_as_paid_and_redirects_to_its_event(): void
     {
         config()->set('services.payments.simulation', true);
         $user = User::factory()->create();
@@ -58,7 +60,8 @@ class PaymentSimulationControllerTest extends TestCase
                 'token' => $token,
             ]);
 
-        $response->assertRedirect('/events');
+        $response->assertRedirect("/events/{$event->id}");
+        $this->get("/events/{$event->id}")->assertInertia(fn ($page) => $page->where('flash.status', fn (string $status): bool => str_starts_with($status, 'Pago de prueba confirmado')));
         $this->assertDatabaseHas('packages', ['id' => $package->id, 'is_paid' => true]);
     }
 
@@ -148,7 +151,7 @@ class PaymentSimulationControllerTest extends TestCase
                 'id' => $package->id,
                 'token' => $token,
             ])
-            ->assertRedirect('/events');
+            ->assertRedirect("/events/{$event->id}");
 
         $this->actingAs($user)
             ->post('/simulate-payment/confirm', [

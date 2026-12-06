@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 24/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -128,7 +130,7 @@ class PaymentSimulationController extends Controller
             return to_route('web.events.show', ['eventId' => $event->id])->with('status', "Plan {$plan->name} activo: hasta {$plan->maxEvents()} eventos a la vez y {$plan->max_guests} invitados por evento. Ajusta el total en Info → Editar evento.");
         }
 
-        DB::transaction(function () use ($validated, $user, $logger, $budget): void {
+        $eventId = DB::transaction(function () use ($validated, $user, $logger, $budget): int {
             $purchase = Package::query()
                 ->whereKey($validated['id'])
                 ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
@@ -154,8 +156,10 @@ class PaymentSimulationController extends Controller
 
             $purchase->update(['is_paid' => true]);
             $logger->log($purchase->event, 'package_paid', "Pago de prueba confirmado del paquete {$purchase->name}.", $user);
+
+            return $event->id;
         });
 
-        return to_route('web.events.index')->with('status', 'Pago de prueba confirmado.');
+        return to_route('web.events.show', ['eventId' => $eventId])->with('status', 'Pago de prueba confirmado. Tus proveedores ya aparecen como contratados.');
     }
 }

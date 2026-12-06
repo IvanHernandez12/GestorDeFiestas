@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 20/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -21,6 +23,7 @@ use App\Models\GuestCategory;
 use App\Models\Venue;
 use App\Services\EventAccess;
 use App\Services\EventLifecycle;
+use App\Services\PlanLimitService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -182,7 +185,7 @@ class PublicGuestController extends Controller
      *
      * @return JsonResponse<array<string, mixed>>
      */
-    public function registerGuestInCategory(Request $request, string $publicUuid): JsonResponse
+    public function registerGuestInCategory(Request $request, string $publicUuid, PlanLimitService $planLimits): JsonResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -197,13 +200,35 @@ class PublicGuestController extends Controller
             ], 404);
         }
 
-        $guest = DB::transaction(function () use ($category, $validated): Guest {
+        if ($this->lifecycle->phaseFor($category->event) !== EventPhase::Planning) {
+            return response()->json([
+                'message' => 'El registro ya está cerrado para este evento.',
+            ], 403);
+        }
+
+        $guest = DB::transaction(function () use ($category, $validated, $planLimits): Guest {
+            $lockedEvent = Event::query()->whereKey($category->event_id)->lockForUpdate()->firstOrFail();
             $lockedCategory = GuestCategory::query()->whereKey($category->id)->lockForUpdate()->firstOrFail();
             $currentGuestCount = $lockedCategory->guests()->count();
 
             if ($currentGuestCount >= (int) $lockedCategory->guest_count) {
                 throw ValidationException::withMessages([
                     'category' => "La categoría «{$lockedCategory->name}» ya alcanzó su cupo de {$lockedCategory->guest_count} invitados.",
+                ]);
+            }
+
+            $limitError = $planLimits->guestCreationError($lockedEvent);
+
+            if ($limitError !== null) {
+                // El mensaje para el organizador menciona su panel; al invitado no le sirve.
+                throw ValidationException::withMessages([
+                    'category' => 'El evento ya no admite más registros. Avisa a quien te invitó.',
+                ]);
+            }
+
+            if ($this->isAlreadyRegistered($lockedCategory, $validated['name'], $validated['email'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'name' => 'Ya hay un registro con ese nombre y correo. Búscalo en la lista de invitados.',
                 ]);
             }
 
@@ -283,13 +308,9 @@ class PublicGuestController extends Controller
         }
 
         DB::transaction(function () use ($guest, $validated): void {
-            Guest::query()
-                ->whereKey($guest->id)
-                ->lockForUpdate()
-                ->update([
-                    'status' => $validated['status'],
-                    'invitation_status' => $validated['status'],
-                ]);
+            // Se guarda por el modelo para que quien rechaza libere su silla.
+            Guest::query()->whereKey($guest->id)->lockForUpdate()->firstOrFail()
+                ->update(['invitation_status' => $validated['status']]);
         });
 
         $category->load(['event.venue', 'guests' => fn ($query) => $query->orderBy('name')]);
@@ -356,6 +377,19 @@ class PublicGuestController extends Controller
     /**
      * Busca un invitado por su token QR sin distinguir mayúsculas.
      */
+    /**
+     * Evita que la misma persona quede registrada dos veces en una categoría.
+     */
+    private function isAlreadyRegistered(GuestCategory $category, string $name, ?string $email): bool
+    {
+        $normalize = fn (?string $value): string => mb_strtolower(trim((string) $value));
+
+        return $category->guests()->get(['name', 'email'])->contains(
+            fn (Guest $guest): bool => $normalize($guest->name) === $normalize($name)
+                && $normalize($guest->email) === $normalize($email),
+        );
+    }
+
     private function findGuestByToken(string $qrToken): ?Guest
     {
         return Guest::query()

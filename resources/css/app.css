@@ -1,6 +1,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Define la paleta, la tipografía y las animaciones globales.
@@ -121,6 +122,11 @@
 
 .toast-progress {
     animation: toast-progress 4.2s linear forwards;
+}
+
+/* Avance automático del recorrido por el sistema en la página de presentación. */
+.showcase-progress {
+    animation: toast-progress 6s linear reverse forwards;
 }
 
 .toast-enter-active,

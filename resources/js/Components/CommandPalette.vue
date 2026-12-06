@@ -11,6 +11,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import AppIcon from './AppIcon.vue';
+import { searchable } from '../composables/text';
 
 const page = usePage();
 const isOpen = ref(false);
@@ -24,6 +25,7 @@ const actions = [
     { label: 'Crear evento', description: 'Comenzar un evento nuevo', href: '/events/create', icon: 'plus', group: 'Acciones', keywords: 'nuevo agregar' },
     { label: 'Planes y precios', description: 'Comparar planes disponibles', href: '/plans', icon: 'sparkles', group: 'Navegar', keywords: 'suscripción premium pago' },
     { label: 'Página de inicio', description: 'Ver la landing pública', href: '/', icon: 'home', group: 'Navegar', keywords: 'landing inicio' },
+    { label: 'Centro de ayuda', description: 'Guías de uso', href: '/ayuda', icon: 'info', group: 'Navegar', keywords: 'ayuda guia soporte' },
     { label: 'Cerrar sesión', description: 'Salir de tu cuenta', action: () => router.post('/logout'), icon: 'logout', group: 'Cuenta', keywords: 'salir logout' },
 ];
 
@@ -31,7 +33,7 @@ const availableActions = computed(() => {
     const event = page.props.eventQuota?.canCreate === false ? page.props.activeEvent : null;
     const role = page.props.auth?.user?.role;
     const roleActions = {
-        superadmin: [{ label: 'Usuarios y proveedores', description: 'Administrar cuentas', href: '/admin/users', icon: 'users', group: 'Navegar', keywords: 'admin superadministrador proveedores' }],
+        superadmin: [{ label: 'Usuarios y proveedores', description: 'Administrar cuentas', href: '/admin/users', icon: 'users', group: 'Navegar', keywords: 'admin superadministrador proveedores' }, { label: 'Mensajes de contacto', description: 'Atender consultas', href: '/admin/messages', icon: 'mail', group: 'Navegar', keywords: 'contacto bandeja' }],
         provider: [{ label: 'Mi ficha', description: 'Editar mis datos de proveedor', href: '/provider/profile', icon: 'building', group: 'Navegar', keywords: 'proveedor perfil precio' }],
     };
     const organizerPaths = ['/events', '/events/create', '/plans'];
@@ -43,14 +45,13 @@ const availableActions = computed(() => {
 });
 
 const filteredActions = computed(() => {
-    const normalized = query.value.trim().toLowerCase();
+    const normalized = searchable(query.value);
 
     if (!normalized) {
         return availableActions.value;
     }
 
-    return availableActions.value.filter((action) => `${action.label} ${action.description} ${action.keywords}`
-        .toLowerCase()
+    return availableActions.value.filter((action) => searchable(`${action.label} ${action.description} ${action.keywords}`)
         .includes(normalized));
 });
 

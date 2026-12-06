@@ -11,15 +11,20 @@
  *
  * @modificado 05/diciembre/2026
  *
- * @descripción Permite al superadministrador administrar usuarios y proveedores.
+ * @descripción Permite al superadministrador consultar y administrar usuarios y proveedores.
  */
 
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Models\Event;
+use App\Models\Guest;
 use App\Models\Plan;
+use App\Models\PlanPurchase;
 use App\Models\Provider;
 use App\Models\User;
+use App\Services\EventLifecycle;
+use App\Services\PlanLimitService;
 use App\Services\ProviderCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +37,8 @@ use Inertia\Response;
 
 class AdminUserController extends Controller
 {
+    private const PAGE_SIZES = [10, 25, 50];
+
     /**
      * Lista las cuentas con sus filtros y totales por tipo.
      */
@@ -40,7 +47,13 @@ class AdminUserController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'role' => ['nullable', Rule::enum(UserRole::class)],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
+            'events' => ['nullable', Rule::in(['with', 'without'])],
+            'sort' => ['nullable', Rule::in(['name', 'recent', 'events'])],
+            'per_page' => ['nullable', 'integer', Rule::in(self::PAGE_SIZES)],
         ]);
+        $sort = $filters['sort'] ?? 'name';
+        $perPage = (int) ($filters['per_page'] ?? self::PAGE_SIZES[0]);
 
         $users = User::query()
             ->with('provider')
@@ -49,9 +62,13 @@ class AdminUserController extends Controller
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(
                 fn ($inner) => $inner->whereLike('name', "%{$search}%")->orWhereLike('email', "%{$search}%"),
             ))
+            ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('is_active', $status === 'active'))
+            ->when($filters['events'] ?? null, fn ($query, string $events) => $events === 'with' ? $query->has('events') : $query->doesntHave('events'))
+            ->when($sort === 'recent', fn ($query) => $query->latest())
+            ->when($sort === 'events', fn ($query) => $query->orderByDesc('events_count'))
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString()
             ->through(fn (User $user): array => [
                 ...$user->only('id', 'name', 'email', 'is_active', 'events_count'),
@@ -61,9 +78,82 @@ class AdminUserController extends Controller
 
         return Inertia::render('Admin/Users', [
             'users' => $users,
-            'filters' => ['search' => $filters['search'] ?? '', 'role' => $filters['role'] ?? ''],
+            'filters' => [
+                'search' => $filters['search'] ?? '',
+                'role' => $filters['role'] ?? '',
+                'status' => $filters['status'] ?? '',
+                'events' => $filters['events'] ?? '',
+                'sort' => $sort,
+                'per_page' => $perPage,
+            ],
+            'pageSizes' => self::PAGE_SIZES,
             'unlinkedProviders' => Provider::query()->whereNull('user_id')->orderBy('name')->get(),
             'totals' => User::query()->toBase()->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role'),
+        ]);
+    }
+
+    /**
+     * Muestra los datos de una cuenta, su cobertura, sus compras y sus eventos.
+     */
+    public function show(User $user, EventLifecycle $lifecycle, PlanLimitService $planLimits): Response
+    {
+        $user->load('provider');
+        $timezone = config('business.timezone');
+
+        $events = $user->events()
+            ->with(['venue', 'plan'])
+            ->withCount(['guests', 'guests as confirmed_count' => fn ($query) => $query->where('invitation_status', Guest::STATUS_CONFIRMED)])
+            ->withSum(['packages as paid_total' => fn ($query) => $query->where('is_paid', true)], 'estimated_price')
+            ->orderByDesc('event_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (Event $event) use ($lifecycle): array {
+                $phase = $lifecycle->phaseFor($event);
+
+                return [
+                    ...$event->only('id', 'name', 'category', 'guest_count', 'guests_count', 'confirmed_count'),
+                    'event_date' => $event->event_date->toDateString(),
+                    'phase' => $phase->value,
+                    'phase_label' => $event->cancelled_at !== null ? 'Cancelado' : $phase->label(),
+                    'plan' => $event->effectivePlan()->name,
+                    'venue' => $event->venue?->name,
+                    'total_budget' => (float) $event->total_budget,
+                    'paid_total' => (float) $event->paid_total,
+                ];
+            });
+
+        $purchases = PlanPurchase::query()
+            ->with('event')
+            ->where('user_id', $user->id)
+            ->where('status', PlanPurchase::STATUS_PAID)
+            ->latest('id')
+            ->get()
+            ->map(fn (PlanPurchase $purchase): array => [
+                'id' => $purchase->id,
+                'event' => $purchase->event?->name,
+                'plan' => Plan::query()->find($purchase->to_plan_id)?->name,
+                'amount' => (float) $purchase->amount,
+                'date' => ($purchase->paid_at ?? $purchase->created_at)->timezone($timezone)->format('d/m/Y'),
+            ]);
+
+        return Inertia::render('Admin/UserDetail', [
+            'account' => [
+                ...$user->only('id', 'name', 'email', 'is_active'),
+                'role' => $user->role->value,
+                'created_at' => $user->created_at?->timezone($timezone)->format('d/m/Y'),
+                'provider' => $user->provider,
+                'packages_count' => $user->provider?->packages()->count() ?? 0,
+            ],
+            'quota' => $user->role === UserRole::Provider ? null : $planLimits->eventQuota($user),
+            'events' => $events,
+            'purchases' => $purchases,
+            'totals' => [
+                'events' => $events->count(),
+                'guests' => (int) $events->sum('guests_count'),
+                'confirmed' => (int) $events->sum('confirmed_count'),
+                'providers_paid' => (float) $events->sum('paid_total'),
+                'plans_paid' => (float) $purchases->sum('amount'),
+            ],
         ]);
     }
 
@@ -150,6 +240,8 @@ class AdminUserController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request, ?User $user = null): array
     {
+        $this->lowercaseEmail($request);
+
         $isProvider = $request->input('role') === UserRole::Provider->value;
 
         return $request->validate([

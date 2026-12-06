@@ -2,6 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Presenta el formulario para crear un evento y buscar un salón.
@@ -609,7 +610,7 @@ function clearVenue() {
 
                 <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-7">
                     <div class="flex items-center gap-3 border-b border-slate-100 pb-5">
-                        <span class="grid size-10 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">03</span>
+                        <span class="grid size-10 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">02</span>
                         <div>
                             <h2 class="font-bold text-slate-950">Reglamento del evento</h2>
                             <p class="mt-0.5 text-xs text-slate-500">Comparte las reglas importantes con tus invitados.</p>
@@ -626,7 +627,7 @@ function clearVenue() {
                 <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-7">
                     <div class="flex items-center justify-between gap-4 border-b border-slate-100 pb-5">
                         <div class="flex items-center gap-3">
-                            <span class="grid size-10 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">04</span>
+                            <span class="grid size-10 place-items-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700">03</span>
                             <div>
                                 <h2 class="font-bold text-slate-950">Prioridades y distribución</h2>
                                 <p class="mt-0.5 text-xs text-slate-500">Máximo 8 personas por mesa · Hasta {{ maxCategories }} categorías.</p>
@@ -743,7 +744,7 @@ function clearVenue() {
                 <section class="space-y-5 lg:sticky lg:top-24 lg:self-start">
                     <div class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-6">
                         <div class="flex items-center gap-3">
-                            <span class="grid size-10 place-items-center rounded-xl bg-violet-50 text-sm font-bold text-violet-700">02</span>
+                            <span class="grid size-10 place-items-center rounded-xl bg-violet-50 text-sm font-bold text-violet-700">04</span>
                             <div><h2 class="font-bold text-slate-950">Encuentra tu salón</h2><p class="mt-0.5 text-xs text-slate-500">Opcional: puedes definirlo después.</p></div>
                         </div>
 

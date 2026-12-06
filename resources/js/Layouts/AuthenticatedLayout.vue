@@ -2,14 +2,16 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Define el layout autenticado y la navegación principal del organizador.
  */
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import AppIcon from '../Components/AppIcon.vue';
+import { notify } from '../composables/useToast';
 
 const page = usePage();
 const user = computed(() => page.props.auth?.user ?? null);
@@ -28,10 +30,14 @@ const canCreateEvent = computed(() => page.props.eventQuota?.canCreate ?? true);
 const isProvider = computed(() => user.value?.role === 'provider');
 const homeHref = computed(() => (isProvider.value ? '/provider/profile' : '/events'));
 const roleLinks = computed(() => {
-    if (user.value?.role === 'superadmin') return [{ href: '/admin/users', label: 'Usuarios', icon: 'users' }];
+    if (user.value?.role === 'superadmin') {
+        return [{ href: '/admin/users', label: 'Usuarios', icon: 'users' }, { href: '/admin/messages', label: 'Mensajes', icon: 'mail', menuOnly: true }];
+    }
 
     return isProvider.value ? [{ href: '/provider/profile', label: 'Mi ficha', icon: 'building' }] : [];
 });
+// Confirmaciones que el servidor deja en sesión, por ejemplo al terminar un pago.
+watch(() => page.props.flash?.status, (status) => status && notify.success('Listo', status, 9000), { immediate: true });
 const currentPath = computed(() => page.url.split('?')[0]);
 
 function closeMenus() {
@@ -99,6 +105,10 @@ function isActive(path) {
         return currentPath.value === '/events' || (currentPath.value.startsWith('/events/') && currentPath.value !== '/events/create');
     }
 
+    if (path === '/admin/users') {
+        return currentPath.value.startsWith('/admin/users');
+    }
+
     return currentPath.value === path;
 }
 
@@ -146,7 +156,7 @@ function logOut() {
                         Crear evento
                     </Link>
                     <Link
-                        v-for="item in roleLinks"
+                        v-for="item in roleLinks.filter((link) => !link.menuOnly)"
                         :key="item.href"
                         :href="item.href"
                         class="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"

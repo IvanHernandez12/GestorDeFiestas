@@ -26,6 +26,9 @@ return [
 
     'superadmin_password' => env('SUPERADMIN_PASSWORD'),
 
+    // Contraseña de las cuentas ficticias de DemoSeeder; sin ella se genera una aleatoria.
+    'demo_password' => env('DEMO_PASSWORD'),
+
     'provider_discount_percent' => 10,
 
     'photos' => [

@@ -117,6 +117,7 @@ Invitados de un evento, su pase QR, respuesta y silla.
 | seat_number | tinyint unsigned | UQ | Silla asignada. |
 | invitation_status | varchar(20) | NN | Respuesta: pendiente, confirmado o rechazado. |
 | attended_at | timestamp | — | Hora de llegada. |
+| status | varchar(20) | NN | Estado de respuesta del invitado (pending, accepted, rejected). |
 
 ## tables
 
@@ -250,6 +251,20 @@ Bitácora de acciones de un evento.
 | user_id | bigint unsigned | FK → users.id | Cuenta relacionada. |
 | action | varchar(50) | NN | Clave de la acción. |
 | description | varchar(500) | NN | Descripción. |
+| created_at | timestamp | — | Fecha de creación del registro. |
+| updated_at | timestamp | — | Fecha de última modificación. |
+
+## contact_messages
+
+Consultas enviadas desde el formulario público de contacto.
+
+| Columna | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id | bigint unsigned | PK, NN | Identificador único. |
+| name | varchar(100) | NN | Nombre de quien escribe (dato personal). |
+| email | varchar(255) | NN | Correo para responder (dato personal). |
+| message | text | NN | Texto de la consulta. |
+| attended_at | timestamp | — | Fecha en que se marcó como atendida. |
 | created_at | timestamp | — | Fecha de creación del registro. |
 | updated_at | timestamp | — | Fecha de última modificación. |
 

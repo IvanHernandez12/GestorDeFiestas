@@ -146,11 +146,12 @@ class TableDistributionService
      * Entrega cupo y mesas a una categoría recién creada sin cambiar el total del evento.
      * Primero usa lugares sin asignar y el resto sale de la categoría general.
      */
-    public function allocate(Event $event, GuestCategory $category): void
+    public function allocate(Event $event, GuestCategory $category, ?int $seats = null): void
     {
-        DB::transaction(function () use ($event, $category): void {
-            $quota = (int) $category->guest_count;
-            $unassigned = max(0, (int) $event->guest_count - (int) $event->guestCategories()->whereKeyNot($category->id)->sum('guest_count'));
+        DB::transaction(function () use ($event, $category, $seats): void {
+            $quota = $seats ?? (int) $category->guest_count;
+            // Lugares que nadie tenía asignados antes de sumar estos a la categoría.
+            $unassigned = max(0, (int) $event->guest_count - ((int) $event->guestCategories()->sum('guest_count') - $quota));
             $fromGeneral = max(0, $quota - $unassigned);
             $general = $this->generalCategory($event);
             $remaining = $quota;
@@ -187,6 +188,75 @@ class TableDistributionService
     /**
      * Obtiene o prepara la categoría general del evento.
      */
+    /**
+     * Devuelve a la categoría general los lugares que una categoría deja de usar.
+     */
+    public function release(Event $event, GuestCategory $category, int $seats): void
+    {
+        DB::transaction(function () use ($event, $category, $seats): void {
+            $general = $this->generalCategory($event);
+            $general->guest_count = (int) $general->guest_count + $seats;
+            $general->priority ??= ((int) $event->guestCategories()->max('priority')) + 1;
+            $general->save();
+
+            $remaining = $seats;
+
+            foreach ($category->tables()->whereDoesntHave('guests')->orderByDesc('table_number')->get() as $table) {
+                if ($remaining === 0) {
+                    break;
+                }
+
+                if ($table->capacity <= $remaining) {
+                    $table->update(['guest_category_id' => $general->id]);
+                    $remaining -= $table->capacity;
+
+                    continue;
+                }
+
+                $table->update(['capacity' => $table->capacity - $remaining]);
+
+                break;
+            }
+
+            $this->topUp($event, $general);
+        });
+    }
+
+    /**
+     * Elimina una categoría: sus invitados, mesas y cupo pasan a la general.
+     */
+    public function dissolve(Event $event, GuestCategory $category): void
+    {
+        DB::transaction(function () use ($event, $category): void {
+            $general = $this->generalCategory($event);
+            $general->guest_count = (int) $general->guest_count + (int) $category->guest_count;
+            $general->priority ??= ((int) $event->guestCategories()->max('priority')) + 1;
+            $general->save();
+
+            $category->guests()->update(['guest_category_id' => $general->id]);
+            $category->tables()->update(['guest_category_id' => $general->id]);
+            $category->delete();
+        });
+    }
+
+    /**
+     * Agrega las sillas que le falten a una categoría sin pasar del cupo del salón.
+     */
+    private function topUp(Event $event, GuestCategory $category): void
+    {
+        $missing = (int) $category->guest_count - (int) $category->tables()->sum('capacity');
+        $venueCapacity = (int) $event->venue?->capacity;
+
+        if ($venueCapacity > 0) {
+            $missing = min($missing, $venueCapacity - (int) $event->tables()->sum('capacity'));
+        }
+
+        if ($missing > 0) {
+            $this->addTables($event, $category, $missing);
+            $this->floorPlan->arrange($event);
+        }
+    }
+
     private function generalCategory(Event $event): GuestCategory
     {
         $category = $event->guestCategories()->firstOrNew(['name' => self::GENERAL_CATEGORY]);

@@ -5,161 +5,144 @@
  * @asistencia Claude (IA)
  * @creado 03/diciembre/2026
  * @modificado 05/diciembre/2026
- * @descripción Módulo del superadministrador para usuarios generales y proveedores.
+ * @descripción Lista de cuentas del superadministrador con filtros y proveedores sin cuenta.
  */
 
-import { computed, nextTick, ref } from 'vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import AccountEditor from '../../Components/AccountEditor.vue';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
-import LoadingSpinner from '../../Components/LoadingSpinner.vue';
-import ProviderFields from '../../Components/ProviderFields.vue';
+import PageLinks from '../../Components/PageLinks.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
-import { providerValues } from '../../composables/useProviderForm';
-import { notify } from '../../composables/useToast';
+import UnlinkedProviders from '../../Components/UnlinkedProviders.vue';
+import { rememberUserList, roleLabels } from '../../composables/adminView';
+import { plural } from '../../composables/text';
 
 const props = defineProps({
     users: { type: Object, required: true },
     filters: { type: Object, required: true },
+    pageSizes: { type: Array, required: true },
     unlinkedProviders: { type: Array, required: true },
     totals: { type: Object, required: true },
 });
 
-const roleLabels = { organizer: 'Organizador', provider: 'Proveedor', superadmin: 'Superadministrador' };
-const currentUserId = computed(() => usePage().props.auth.user.id);
-const search = ref(props.filters.search);
-const role = ref(props.filters.role);
+const page = usePage();
+const currentUserId = computed(() => page.props.auth.user.id);
+const form = ref({ ...props.filters });
+const view = ref('accounts');
 const editor = ref(null);
-const editorRef = ref(null);
-const form = useForm({});
+const editorKey = ref(0);
+let searchTimer = null;
 
-const inputClass = 'mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50';
-const isAccount = computed(() => editor.value?.mode !== 'listing');
-const showsProviderFields = computed(() => !isAccount.value || form.role === 'provider');
-const editorTitle = computed(() => ({
-    create: 'Nueva cuenta',
-    edit: `Editar a ${editor.value?.user?.name}`,
-    listing: `Ficha de ${editor.value?.provider?.name}`,
-}[editor.value?.mode]));
+const accountTotal = computed(() => Object.values(props.totals).reduce((sum, total) => sum + Number(total), 0));
+const roleTabs = computed(() => [
+    { value: '', label: 'Todas', total: accountTotal.value },
+    { value: 'organizer', label: 'Organizadores', total: props.totals.organizer ?? 0 },
+    { value: 'provider', label: 'Proveedores', total: props.totals.provider ?? 0 },
+    { value: 'superadmin', label: 'Administradores', total: props.totals.superadmin ?? 0 },
+]);
+const hasFilters = computed(() => Boolean(props.filters.search || props.filters.role || props.filters.status || props.filters.events));
 
+watch(() => page.url, rememberUserList, { immediate: true });
+onBeforeUnmount(() => window.clearTimeout(searchTimer));
+
+/** Pide la primera página con los filtros elegidos; los valores por defecto no viajan en la dirección. */
 function applyFilters() {
-    router.get('/admin/users', { search: search.value || undefined, role: role.value || undefined }, { preserveState: true, replace: true });
+    window.clearTimeout(searchTimer);
+    const query = Object.fromEntries(Object.entries(form.value).filter(([key, value]) => value !== ''
+        && !(key === 'sort' && value === 'name')
+        && !(key === 'per_page' && Number(value) === props.pageSizes[0])));
+
+    router.get('/admin/users', query, { preserveState: true, preserveScroll: true, replace: true });
 }
 
-async function openEditor(next, values) {
+function searchSoon() {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(applyFilters, 450);
+}
+
+function setRole(role) {
+    form.value.role = role;
+    applyFilters();
+}
+
+function clearFilters() {
+    Object.assign(form.value, { search: '', role: '', status: '', events: '' });
+    applyFilters();
+}
+
+function openEditor(next) {
     editor.value = next;
-    form.defaults(values);
-    form.reset();
-    form.clearErrors();
-    await nextTick();
-    editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    editorRef.value?.querySelector('input')?.focus({ preventScroll: true });
+    editorKey.value += 1;
 }
 
-function createAccount(provider = null) {
-    openEditor({ mode: 'create' }, {
-        name: provider?.name ?? '', email: '', password: '', role: provider ? 'provider' : 'organizer', is_active: true,
-        provider_id: provider?.id ?? null, ...providerValues(provider),
-    });
+function openUser(user) {
+    router.visit(`/admin/users/${user.id}`);
 }
 
-function editUser(user) {
-    openEditor({ mode: 'edit', user }, {
-        name: user.name, email: user.email, password: '', role: user.role, is_active: Boolean(user.is_active),
-        provider_id: null, ...providerValues(user.provider),
-    });
-}
-
-function editListing(provider) {
-    openEditor({ mode: 'listing', provider }, providerValues(provider));
-}
-
-function save() {
-    const { mode, user, provider } = editor.value;
-    const options = {
-        preserveScroll: true,
-        onSuccess: () => {
-            editor.value = null;
-            notify.success('Cambios guardados', mode === 'create' ? 'La cuenta quedó creada.' : 'La información se actualizó.');
-        },
-    };
-
-    if (mode === 'create') {
-        form.post('/admin/users', options);
-    } else if (mode === 'edit') {
-        form.patch(`/admin/users/${user.id}`, options);
-    } else {
-        form.patch(`/admin/providers/${provider.id}`, options);
-    }
-}
+const controlClass = 'min-h-11 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50';
+const viewClass = (value) => [
+    'min-h-11 rounded-xl px-4 text-sm font-bold',
+    view.value === value ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:border-blue-300',
+];
 </script>
 
 <template>
     <Head title="Administrar usuarios" />
 
     <AuthenticatedLayout>
-        <div class="space-y-6">
+        <div class="space-y-5">
             <div class="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Superadministrador</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Usuarios y proveedores</h1>
-                    <p class="mt-2 text-sm text-slate-600">{{ totals.organizer ?? 0 }} organizadores · {{ totals.provider ?? 0 }} proveedores con cuenta · {{ totals.superadmin ?? 0 }} administradores</p>
+                    <p class="mt-2 text-sm text-slate-600">{{ plural(totals.organizer, 'organizador', 'organizadores') }} · {{ plural(totals.provider, 'proveedor', 'proveedores') }} con cuenta · {{ plural(totals.superadmin, 'administrador', 'administradores') }}</p>
                 </div>
-                <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700" @click="createAccount()">
-                    <AppIcon name="plus" :size="16" />Nueva cuenta
-                </button>
+                <div class="flex flex-wrap gap-2">
+                    <Link href="/admin/messages" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700">
+                        <AppIcon name="mail" :size="16" />Mensajes de contacto
+                    </Link>
+                    <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700" @click="openEditor({ mode: 'create' })">
+                        <AppIcon name="plus" :size="16" />Nueva cuenta
+                    </button>
+                </div>
             </div>
 
-            <form v-if="editor" ref="editorRef" class="scroll-mt-24 space-y-5 rounded-3xl border border-blue-200 bg-white p-5 shadow-sm sm:p-7" @submit.prevent="save">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 class="text-lg font-bold text-slate-950">{{ editorTitle }}</h2>
-                    <button type="button" class="grid size-11 place-items-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200" aria-label="Cerrar formulario" @click="editor = null"><AppIcon name="x" :size="18" /></button>
+            <AccountEditor v-if="editor" :key="editorKey" :editor="editor" @close="editor = null" />
+
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Sección">
+                <button type="button" :class="viewClass('accounts')" :aria-pressed="view === 'accounts'" @click="view = 'accounts'">Cuentas · {{ accountTotal }}</button>
+                <button type="button" :class="viewClass('listings')" :aria-pressed="view === 'listings'" @click="view = 'listings'">Proveedores sin cuenta · {{ unlinkedProviders.length }}</button>
+            </div>
+
+            <UnlinkedProviders v-if="view === 'listings'" :providers="unlinkedProviders" @edit="openEditor({ mode: 'listing', provider: $event })" @create-account="openEditor({ mode: 'create', provider: $event })" />
+
+            <section v-else class="rounded-3xl border border-slate-200 bg-white shadow-sm" aria-label="Cuentas">
+                <div class="flex flex-wrap gap-2 border-b border-slate-100 p-4" role="group" aria-label="Filtrar por tipo">
+                    <button v-for="tab in roleTabs" :key="tab.value" type="button" class="min-h-11 rounded-full border px-4 text-xs font-bold" :class="filters.role === tab.value ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 text-slate-600 hover:border-blue-300'" :aria-pressed="filters.role === tab.value" @click="setRole(tab.value)">{{ tab.label }} · {{ tab.total }}</button>
                 </div>
-
-                <div v-if="isAccount" class="grid gap-4 sm:grid-cols-2">
-                    <label class="text-sm font-semibold text-slate-700">Nombre *
-                        <input v-model="form.name" type="text" required autocomplete="off" :class="inputClass">
-                        <span v-if="form.errors.name" class="mt-1 block text-xs font-semibold text-rose-700" role="alert">{{ form.errors.name }}</span>
-                    </label>
-                    <label class="text-sm font-semibold text-slate-700">Correo *
-                        <input v-model="form.email" type="email" required autocomplete="off" :class="inputClass">
-                        <span v-if="form.errors.email" class="mt-1 block text-xs font-semibold text-rose-700" role="alert">{{ form.errors.email }}</span>
-                    </label>
-                    <label class="text-sm font-semibold text-slate-700">{{ editor.mode === 'create' ? 'Contraseña *' : 'Contraseña nueva (opcional)' }}
-                        <input v-model="form.password" type="password" minlength="8" :required="editor.mode === 'create'" autocomplete="new-password" :class="inputClass">
-                        <span v-if="form.errors.password" class="mt-1 block text-xs font-semibold text-rose-700" role="alert">{{ form.errors.password }}</span>
-                    </label>
-                    <label class="text-sm font-semibold text-slate-700">Tipo de cuenta
-                        <select v-model="form.role" :class="inputClass">
-                            <option v-for="(label, value) in roleLabels" :key="value" :value="value">{{ label }}</option>
-                        </select>
-                        <span v-if="form.errors.role" class="mt-1 block text-xs font-semibold text-rose-700" role="alert">{{ form.errors.role }}</span>
-                    </label>
-                    <label class="flex min-h-11 items-center gap-2.5 text-sm font-semibold text-slate-700 sm:col-span-2">
-                        <input v-model="form.is_active" type="checkbox" class="size-4 rounded border-slate-300 text-blue-600">
-                        Cuenta activa (puede iniciar sesión)
-                    </label>
-                </div>
-
-                <fieldset v-if="showsProviderFields" class="space-y-3 border-t border-slate-100 pt-4">
-                    <legend class="text-sm font-bold text-slate-900">Ficha de proveedor</legend>
-                    <ProviderFields :form="form" />
-                </fieldset>
-
-                <button type="submit" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60" :disabled="form.processing">
-                    <LoadingSpinner v-if="form.processing" :size="15" label="Guardando" />
-                    {{ form.processing ? 'Guardando…' : 'Guardar' }}
-                </button>
-            </form>
-
-            <section class="rounded-3xl border border-slate-200 bg-white shadow-sm">
-                <form class="flex flex-wrap gap-3 border-b border-slate-100 p-4" role="search" @submit.prevent="applyFilters">
-                    <input v-model="search" type="search" placeholder="Buscar por nombre o correo…" aria-label="Buscar usuarios" class="min-h-11 min-w-56 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
-                    <select v-model="role" aria-label="Filtrar por tipo" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700" @change="applyFilters">
-                        <option value="">Todos los tipos</option>
-                        <option v-for="(label, value) in roleLabels" :key="value" :value="value">{{ label }}</option>
+                <form class="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4" role="search" @submit.prevent="applyFilters">
+                    <input v-model="form.search" type="search" maxlength="100" placeholder="Buscar por nombre o correo…" aria-label="Buscar usuarios" class="min-w-56 flex-1 bg-slate-50 focus:bg-white" :class="controlClass" @input="searchSoon">
+                    <select v-model="form.status" aria-label="Filtrar por estado" class="bg-white font-semibold text-slate-700" :class="controlClass" @change="applyFilters">
+                        <option value="">Cualquier estado</option>
+                        <option value="active">Activas</option>
+                        <option value="inactive">Desactivadas</option>
                     </select>
-                    <button type="submit" class="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:border-blue-300">Buscar</button>
+                    <select v-model="form.events" aria-label="Filtrar por eventos" class="bg-white font-semibold text-slate-700" :class="controlClass" @change="applyFilters">
+                        <option value="">Con o sin eventos</option>
+                        <option value="with">Con eventos</option>
+                        <option value="without">Sin eventos</option>
+                    </select>
+                    <select v-model="form.sort" aria-label="Ordenar" class="bg-white font-semibold text-slate-700" :class="controlClass" @change="applyFilters">
+                        <option value="name">Nombre A–Z</option>
+                        <option value="recent">Más recientes</option>
+                        <option value="events">Con más eventos</option>
+                    </select>
+                    <select v-model.number="form.per_page" aria-label="Cuentas por página" class="bg-white font-semibold text-slate-700" :class="controlClass" @change="applyFilters">
+                        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }} por página</option>
+                    </select>
+                    <button v-if="hasFilters" type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-50" @click="clearFilters"><AppIcon name="x" :size="14" />Limpiar filtros</button>
                 </form>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-160 text-left text-sm">
@@ -167,39 +150,26 @@ function save() {
                             <tr><th class="px-4 py-3">Usuario</th><th class="px-4 py-3">Tipo</th><th class="px-4 py-3">Detalle</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3"><span class="sr-only">Acciones</span></th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="user in users.data" :key="user.id">
-                                <td class="px-4 py-3"><span class="block font-semibold text-slate-900">{{ user.name }}<template v-if="user.id === currentUserId"> (tú)</template></span><span class="text-xs text-slate-500">{{ user.email }}</span></td>
-                                <td class="px-4 py-3 text-slate-700">{{ roleLabels[user.role] }}</td>
-                                <td class="px-4 py-3 text-slate-500">{{ user.provider ? `${user.provider.name} · ${user.provider.category}` : `${user.events_count} eventos` }}</td>
-                                <td class="px-4 py-3"><StatusBadge :status="user.is_active ? 'success' : 'warning'" :label="user.is_active ? 'Activa' : 'Desactivada'" /></td>
-                                <td class="px-4 py-3 text-right"><button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700" :aria-label="`Editar a ${user.name}`" @click="editUser(user)"><AppIcon name="edit" :size="14" />Editar</button></td>
+                            <tr v-for="user in users.data" :key="user.id" class="cursor-pointer hover:bg-blue-50/60" @click="openUser(user)">
+                                <td class="px-4 py-2">
+                                    <Link :href="`/admin/users/${user.id}`" class="block font-semibold text-slate-900 hover:text-blue-700" @click.stop>{{ user.name }}<template v-if="user.id === currentUserId"> (tú)</template></Link>
+                                    <span class="text-xs text-slate-500">{{ user.email }}</span>
+                                </td>
+                                <td class="px-4 py-2 text-slate-700">{{ roleLabels[user.role] }}</td>
+                                <td class="px-4 py-2 text-slate-500">{{ user.provider ? `${user.provider.name} · ${user.provider.category}` : plural(user.events_count, 'evento') }}</td>
+                                <td class="px-4 py-2"><StatusBadge :status="user.is_active ? 'success' : 'warning'" :label="user.is_active ? 'Activa' : 'Desactivada'" /></td>
+                                <td class="px-4 py-2">
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700" :aria-label="`Editar a ${user.name}`" @click.stop="openEditor({ mode: 'edit', user })"><AppIcon name="edit" :size="14" />Editar</button>
+                                        <AppIcon name="chevron-right" :size="16" class="text-slate-400" />
+                                    </div>
+                                </td>
                             </tr>
-                            <tr v-if="!users.data.length"><td colspan="5" class="px-4 py-8 text-center text-slate-500">Ninguna cuenta coincide con la búsqueda.</td></tr>
+                            <tr v-if="!users.data.length"><td colspan="5" class="px-4 py-8 text-center text-slate-500">Ninguna cuenta coincide con los filtros.</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <nav v-if="users.last_page > 1" class="flex items-center justify-between gap-3 border-t border-slate-100 p-4 text-sm" aria-label="Paginación">
-                    <Link v-if="users.prev_page_url" :href="users.prev_page_url" class="font-bold text-blue-700">Anterior</Link><span v-else></span>
-                    <span class="text-slate-500">Página {{ users.current_page }} de {{ users.last_page }}</span>
-                    <Link v-if="users.next_page_url" :href="users.next_page_url" class="font-bold text-blue-700">Siguiente</Link><span v-else></span>
-                </nav>
-            </section>
-
-            <section v-if="unlinkedProviders.length" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h2 class="text-lg font-bold text-slate-950">Proveedores del catálogo sin cuenta · {{ unlinkedProviders.length }}</h2>
-                <p class="mt-1 text-sm text-slate-500">Puedes editar su ficha o crearles una cuenta para que la administren.</p>
-                <ul class="mt-4 grid gap-3 md:grid-cols-2">
-                    <li v-for="provider in unlinkedProviders" :key="provider.id" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 px-4 py-3">
-                        <div class="min-w-0">
-                            <p class="truncate text-sm font-semibold text-slate-900">{{ provider.name }}</p>
-                            <p class="text-xs text-slate-500">{{ provider.category }} · {{ provider.is_active ? 'Publicado' : 'Oculto' }}</p>
-                        </div>
-                        <div class="flex gap-2">
-                            <button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-blue-300" @click="editListing(provider)">Editar ficha</button>
-                            <button type="button" class="min-h-11 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700" @click="createAccount(provider)">Crear cuenta</button>
-                        </div>
-                    </li>
-                </ul>
+                <PageLinks :page="users" label="Páginas de cuentas" />
             </section>
         </div>
     </AuthenticatedLayout>

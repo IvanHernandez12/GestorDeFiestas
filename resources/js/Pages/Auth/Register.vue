@@ -2,6 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Presenta el formulario de registro web.
@@ -10,6 +11,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 import AppIcon from '../../Components/AppIcon.vue';
+import PrivacyNotice from '../../Components/PrivacyNotice.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
 
 const form = reactive({
@@ -72,7 +74,9 @@ async function submit() {
             Object.entries(payload.errors ?? {}).forEach(([field, messages]) => {
                 errors[field] = messages[0];
             });
-            requestError.value = payload.message ?? 'No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.';
+            requestError.value = payload.errors
+                ? 'Revisa los campos marcados.'
+                : (payload.message ?? 'No se pudo crear la cuenta. Revisa los datos e inténtalo de nuevo.');
             processing.value = false;
 
             return;
@@ -201,6 +205,8 @@ async function submit() {
                         {{ processing ? 'Creando cuenta…' : 'Crear cuenta' }}
                         <AppIcon v-if="!processing" name="arrow-right" :size="16" class="transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
+
+                    <PrivacyNotice data="tu nombre, correo y contraseña" purpose="crear y proteger tu cuenta y organizar tus eventos" accepts-terms />
                 </form>
 
                 <p class="mt-6 text-center text-sm text-slate-500">

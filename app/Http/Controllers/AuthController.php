@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Gestiona registro, inicio y cierre de sesion para la API.
  */
@@ -31,6 +33,8 @@ class AuthController extends Controller
      */
     public function register(Request $request): JsonResponse
     {
+        $this->lowercaseEmail($request);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
@@ -59,6 +63,8 @@ class AuthController extends Controller
      */
     public function login(Request $request): JsonResponse
     {
+        $this->lowercaseEmail($request);
+
         $validated = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:255'],

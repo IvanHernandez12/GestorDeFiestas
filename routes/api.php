@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Define rutas de autenticación y acceso a la API.
  */
@@ -109,6 +111,8 @@ Route::patch('/events/{eventId}/guests/{guestId}/attendance', [GuestController::
     ->name('events.guests.attendance');
 Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function (): void {
     Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])->whereNumber('eventId')->name('events.categories.store');
+    Route::patch('/events/{eventId}/categories/{categoryId}', [GuestCategoryController::class, 'update'])->whereNumber(['eventId', 'categoryId'])->name('events.categories.update');
+    Route::delete('/events/{eventId}/categories/{categoryId}', [GuestCategoryController::class, 'destroy'])->whereNumber(['eventId', 'categoryId'])->name('events.categories.destroy');
     Route::get('/events/{event}/activity', [EventInsightController::class, 'activity'])->whereNumber('event')->name('events.activity');
     Route::post('/events/{event}/seating-assistant', [EventInsightController::class, 'assignSeats'])->whereNumber('event')->name('events.seating-assistant');
     Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');

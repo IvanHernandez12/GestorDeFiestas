@@ -14,6 +14,7 @@ import ConfirmDialog from './ConfirmDialog.vue';
 import FloorGuestPanel from './FloorGuestPanel.vue';
 import LoadingSpinner from './LoadingSpinner.vue';
 import { notify } from '../composables/useToast';
+import { searchable } from '../composables/text';
 import { CANVAS_WIDTH, MAX_HEIGHT, alignToGuides, boxOf, findBlocker, resolveMove, snapToGrid } from '../composables/useFloorPlan';
 import { useFloorHistory } from '../composables/useFloorHistory';
 import { useFloorViewport } from '../composables/useFloorViewport';
@@ -167,8 +168,8 @@ const isOutside = (box) => box.x - box.halfWidth < 0 || box.x + box.halfWidth > 
 const misplacedCount = computed(() => boxes.value.filter((box) => isOutside(box) || findBlocker(box, boxes.value)).length);
 const tableNumbers = computed(() => Object.fromEntries(tableNodes.value.map((table) => [table.id, table.table_number])));
 const matchedGuestIds = computed(() => {
-    const query = guestSearch.value.trim().toLowerCase();
-    const found = query ? props.guests.filter((guest) => guest.name.toLowerCase().includes(query)).map((guest) => guest.id) : [];
+    const query = searchable(guestSearch.value);
+    const found = query ? props.guests.filter((guest) => searchable(guest.name).includes(query)).map((guest) => guest.id) : [];
 
     return new Set(selectedGuestId.value ? [...found, selectedGuestId.value] : found);
 });
@@ -602,6 +603,12 @@ function placeGuest(guestId, table, seatNumber) {
     const occupant = guestForSeat(table, seatNumber);
 
     if (!guest || props.readOnly || occupant?.id === guestId) {
+        return;
+    }
+
+    if (guest.invitation_status === 'rejected') {
+        notify.error('No asistirá', `${guest.name} rechazó la invitación: no se le puede asignar silla.`);
+
         return;
     }
 

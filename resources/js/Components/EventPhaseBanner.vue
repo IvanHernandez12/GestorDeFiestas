@@ -11,6 +11,7 @@
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AppIcon from './AppIcon.vue';
+import { plural } from '../composables/text';
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -20,7 +21,7 @@ const props = defineProps({
 const messages = {
     planning: ['Planeación', 'Puedes editar el evento según tu plan. La fecha ya está confirmada.'],
     event_day: ['Hoy es el evento · solo lectura', 'Consulta invitados y ubicaciones. Lo único que puedes registrar es la asistencia.'],
-    summary: ['Resumen del evento', 'Tu evento terminó ayer. Mañana podrás crear uno nuevo.'],
+    summary: ['Resumen del evento', 'Tu evento terminó ayer. A partir de mañana deja de ocupar un lugar entre tus eventos en curso.'],
     past: ['Evento pasado · solo consulta', 'Disponible durante 15 días para revisar quién asistió y quién faltó.'],
 };
 const message = computed(() => messages[props.event.phase] ?? messages.planning);
@@ -40,7 +41,7 @@ const canUpgrade = computed(() => props.event.permissions.upgrade && props.event
                 <p class="text-sm font-bold text-slate-950">{{ message[0] }}</p>
                 <p class="mt-0.5 text-sm text-slate-600">{{ message[1] }}</p>
                 <p v-if="showsResults" class="mt-2 text-sm font-semibold tabular-nums text-slate-800">
-                    {{ confirmed }} confirmados · {{ attended }} asistieron · {{ guests.length - attended }} sin asistencia registrada
+                    {{ plural(confirmed, 'confirmado') }} · {{ plural(attended, 'asistió', 'asistieron') }} · {{ guests.length - attended }} sin asistencia registrada
                 </p>
             </div>
         </div>

@@ -5,6 +5,8 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 24/noviembre/2026
  *
  * @modificado 05/diciembre/2026
@@ -48,6 +50,9 @@ class PlanController extends Controller
                     'price' => (float) $plan->price,
                     'is_free' => $plan->is_free,
                     'features' => $definition['features'],
+                    'max_guests' => $plan->max_guests,
+                    'max_events' => $plan->maxEvents(),
+                    'modules' => $plan->modules,
                     'can_upgrade' => $event !== null && $upgrades->upgradeError($event, $plan) === null,
                     'amount_due' => $event === null ? (float) $plan->price : $upgrades->amountDue($event, $plan),
                 ];
