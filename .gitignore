@@ -19,3 +19,7 @@ yarn-error.log
 /bigbitbyte_app/android/.gradle
 /bigbitbyte_app/android/app/build
 /bigbitbyte_app/ios/Pods
+
+# Respaldos de base de datos
+Backups_DB/
+Backup_Bigbitbyte_*.sql

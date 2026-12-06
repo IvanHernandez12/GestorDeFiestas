@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Calcula el presupuesto disponible y sugiere paquetes del catálogo.
  */
@@ -56,6 +58,9 @@ class BudgetService
             });
     }
 
+    /**
+     * Porcentaje de descuento que otorga el plan del evento.
+     */
     private function discountPercent(Event $event): int
     {
         return $event->effectivePlan()->hasModule('discounts') ? (int) config('business.provider_discount_percent') : 0;

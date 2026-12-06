@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * @empresa Bigbitbyte
+ *
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @creado 02/diciembre/2026
+ *
+ * @modificado 05/diciembre/2026
+ *
+ * @descripción Comprueba la administración de categorías de invitados.
+ */
+
 namespace Tests\Feature;
 
 use App\Models\User;

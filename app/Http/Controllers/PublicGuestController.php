@@ -7,7 +7,7 @@
  *
  * @creado 20/noviembre/2026
  *
- * @modificado 26/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Expone invitaciones individuales y grupales, el plano y el salón mediante tokens públicos.
  */
@@ -32,6 +32,9 @@ use Inertia\Response;
 
 class PublicGuestController extends Controller
 {
+    /**
+     * Recibe las reglas de acceso y de ciclo de vida del evento.
+     */
     public function __construct(private EventAccess $access, private EventLifecycle $lifecycle) {}
 
     /**
@@ -270,7 +273,7 @@ class PublicGuestController extends Controller
 
         $guest = Guest::query()
             ->whereKey($validated['guest_id'])
-            ->where('category_id', $category->id)
+            ->where('guest_category_id', $category->id)
             ->first();
 
         if (! $guest instanceof Guest) {

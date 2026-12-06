@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Presenta el formulario para crear un evento y buscar un salón.
  */
 
@@ -826,7 +826,7 @@ function clearVenue() {
 
                     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                         <Link href="/events" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-[.98]">Cancelar</Link>
-                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-500 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
+                        <button type="submit" :disabled="isSubmitting || hasCreatedEvent || !areCategoriesValid" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
                             <LoadingSpinner v-if="isSubmitting" :size="16" label="Creando evento" />
                             <AppIcon v-else name="sparkles" :size="17" />
                             {{ isSubmitting ? 'Creando evento…' : 'Crear evento' }}

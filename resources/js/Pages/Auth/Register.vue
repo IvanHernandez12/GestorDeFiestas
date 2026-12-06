@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 24/noviembre/2026
- * @modificado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Presenta el formulario de registro web.
  */
 
@@ -121,7 +121,7 @@ async function submit() {
 
             <section class="rounded-3xl border border-white/10 bg-white p-7 shadow-2xl shadow-black/30 sm:p-9">
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Gestor de eventos</p>
-                <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-950">Crea tu cuenta</h1>
+                <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">Crea tu cuenta</h1>
                 <p class="mt-2 text-sm leading-6 text-slate-500">Regístrate para empezar a organizar tus eventos.</p>
 
                 <form class="mt-7 space-y-5" @submit.prevent="submit">

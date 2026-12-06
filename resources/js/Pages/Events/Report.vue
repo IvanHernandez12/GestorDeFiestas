@@ -1,9 +1,10 @@
 <script setup>
 /**
  * @empresa Bigbitbyte
- * @autor Claude AI
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
  * @creado 02/diciembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Presenta el reporte imprimible de asistencia y mesas.
  */
 
@@ -29,7 +30,7 @@ function print() {
             <Link :href="`/events/${event.id}`" class="no-print inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-blue-700"><AppIcon name="arrow-left" :size="16" /> Volver al evento</Link>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 class="text-2xl font-bold text-slate-950">{{ event.name }}</h1>
+                    <h1 class="text-3xl font-bold text-slate-950">{{ event.name }}</h1>
                     <p class="text-sm text-slate-500">{{ event.category }} · {{ event.event_date }} · {{ rows.length }} invitados registrados</p>
                 </div>
                 <div class="no-print flex gap-2">

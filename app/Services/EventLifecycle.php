@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Calcula la etapa de los eventos según la fecha en la zona horaria del negocio.
  */
@@ -29,16 +31,25 @@ class EventLifecycle
         return CarbonImmutable::parse(now(config('business.timezone'))->toDateString(), 'UTC');
     }
 
+    /**
+     * Primera fecha que puede elegirse para un evento.
+     */
     public function earliestEventDate(): CarbonImmutable
     {
         return $this->today()->addDays((int) config('business.min_days_ahead'));
     }
 
+    /**
+     * Última fecha que puede elegirse para un evento.
+     */
     public function latestEventDate(): CarbonImmutable
     {
         return $this->today()->addMonthsNoOverflow((int) config('business.max_months_ahead'));
     }
 
+    /**
+     * Etapa del ciclo de vida en la que está el evento.
+     */
     public function phaseFor(Event $event): EventPhase
     {
         if ($event->cancelled_at !== null) {

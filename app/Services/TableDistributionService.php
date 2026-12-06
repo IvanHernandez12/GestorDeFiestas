@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Distribuye invitados en mesas y amplía el acomodo sin destruirlo.
  */
@@ -28,6 +30,9 @@ class TableDistributionService
 
     private const TABLE_CAPACITY = 8;
 
+    /**
+     * Recibe el servicio del plano.
+     */
     public function __construct(private FloorPlanService $floorPlan) {}
 
     /**
@@ -173,6 +178,9 @@ class TableDistributionService
         });
     }
 
+    /**
+     * Obtiene o prepara la categoría general del evento.
+     */
     private function generalCategory(Event $event): GuestCategory
     {
         $category = $event->guestCategories()->firstOrNew(['name' => self::GENERAL_CATEGORY]);

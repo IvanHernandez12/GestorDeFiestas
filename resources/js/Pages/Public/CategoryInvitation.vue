@@ -3,7 +3,7 @@
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
  * @creado 26/noviembre/2026
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  * @descripción Permite responder la invitación grupal de una categoría y muestra el avance de respuestas.
  */
 
@@ -173,6 +173,11 @@ onMounted(loadInvitation);
             ></span>
         </div>
         <section class="mx-auto max-w-4xl space-y-6">
+            <div class="flex items-center gap-3">
+                <img :src="'/references/LogoBigBitByte.png'" alt="" width="40" height="40" class="size-10 rounded-xl bg-slate-900 object-cover">
+                <span class="text-lg font-extrabold tracking-tight text-slate-950">Bigbitbyte</span>
+            </div>
+
             <header class="animate-fade-up relative overflow-hidden rounded-3xl bg-blue-600 px-6 py-10 text-white shadow-lg shadow-blue-600/20 sm:px-10">
                 <AppIcon name="party" :size="150" :stroke-width="1" class="pointer-events-none absolute -right-6 -top-8 text-white/10" />
                 <p class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-blue-200">

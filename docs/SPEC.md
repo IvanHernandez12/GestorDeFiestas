@@ -1,4 +1,4 @@
-# Especificación del Sistema: Vela (BigBitByte)
+# Especificación del Sistema: Gestor de eventos Bigbitbyte
 
 ## 1. Módulo de Planes y Auth
 Los planes se compran **por evento** y se miden por capacidad de invitados. Cada usuario gestiona **un evento activo a la vez**. Catálogo en `config/business.php`.

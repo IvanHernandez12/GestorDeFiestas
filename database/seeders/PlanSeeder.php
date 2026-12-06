@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Registra el catálogo de planes.
  */

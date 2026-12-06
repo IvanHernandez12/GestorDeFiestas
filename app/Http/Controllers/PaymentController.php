@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * @empresa Bigbitbyte
+ *
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @creado 24/noviembre/2026
+ *
+ * @modificado 05/diciembre/2026
+ *
+ * @descripción Crea preferencias de pago de paquetes y concilia las notificaciones de MercadoPago.
+ */
+
 namespace App\Http\Controllers;
 
 use App\Models\Event;

@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Evita que mesas y espacios se encimen en el plano y acomoda los que no tienen lugar.
  */
@@ -420,6 +422,9 @@ class FloorPlanService
             ->all();
     }
 
+    /**
+     * Indica si el elemento ya tiene posición; (0, 0) significa sin colocar.
+     */
     private function isPlaced(Table|EventSpace $item): bool
     {
         return (float) $item->position_x !== 0.0 || (float) $item->position_y !== 0.0;

@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Crea cobros de prueba de un peso en MercadoPago Sandbox.
  */
@@ -22,6 +24,9 @@ class MercadoPagoSandbox
 {
     public const CONFIGURATION_MESSAGE = 'Configura credenciales TEST, la clave de firma y una URL HTTPS pública para el webhook de MercadoPago.';
 
+    /**
+     * Indica si hay credenciales de prueba y URL de notificación.
+     */
     public function isConfigured(): bool
     {
         $notificationUrl = (string) config('services.mercadopago.webhook_url');

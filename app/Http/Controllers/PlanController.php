@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * @empresa Bigbitbyte
+ *
+ * @autor Ivan Hernandez Hinojosa
+ *
+ * @creado 24/noviembre/2026
+ *
+ * @modificado 05/diciembre/2026
+ *
+ * @descripción Presenta los planes por evento y atiende su contratación.
+ */
+
 namespace App\Http\Controllers;
 
 use App\Models\Plan;

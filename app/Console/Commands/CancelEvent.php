@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Cancela por soporte un evento capturado por error o suspendido.
  */
@@ -24,6 +26,9 @@ class CancelEvent extends Command
 
     protected $description = 'Cancela un evento sin borrar sus datos y libera al usuario para crear otro.';
 
+    /**
+     * Cancela el evento indicado y lo anota en su bitácora.
+     */
     public function handle(EventActivityLogger $logger): int
     {
         $event = Event::query()->find($this->argument('event'));

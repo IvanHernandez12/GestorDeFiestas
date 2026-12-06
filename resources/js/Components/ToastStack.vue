@@ -1,4 +1,14 @@
 <script setup>
+/**
+ * @empresa Bigbitbyte
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
+ * @creado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Muestra las notificaciones emergentes.
+ */
+
+import { onBeforeUnmount, onMounted } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { dismissToast, toasts } from '../composables/useToast';
 
@@ -28,6 +38,14 @@ const variants = {
         name: 'info',
     },
 };
+
+// Un clic en cualquier parte de la página cierra los mensajes visibles.
+function dismissAll() {
+    toasts.map((toast) => toast.id).forEach(dismissToast);
+}
+
+onMounted(() => document.addEventListener('pointerdown', dismissAll, true));
+onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissAll, true));
 
 function variant(type) {
     return variants[type] ?? variants.info;

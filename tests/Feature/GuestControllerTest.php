@@ -7,7 +7,7 @@
  *
  * @creado 25/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Comprueba que el registro de invitados respeta cupos por categoría y por plan.
  */
@@ -60,7 +60,7 @@ test('rejects a guest when the selected category is already full', function (): 
         ->assertUnprocessable()
         ->assertJsonValidationErrors('category_id');
 
-    $this->assertSame(1, Guest::query()->where('category_id', $category->id)->count());
+    $this->assertSame(1, Guest::query()->where('guest_category_id', $category->id)->count());
 });
 
 test('allows a guest in another category with remaining capacity', function (): void {

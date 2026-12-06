@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Administra las fichas de proveedores y su precio dentro de los paquetes de catálogo.
  */
@@ -68,6 +70,9 @@ class ProviderCatalog
         });
     }
 
+    /**
+     * Actualiza el precio de los paquetes de catálogo donde participa el proveedor.
+     */
     private function repriceCatalogPackages(Provider $provider): void
     {
         $provider->packages()->whereNull('packages.event_id')->get()->each(function (Package $package) use ($provider): void {

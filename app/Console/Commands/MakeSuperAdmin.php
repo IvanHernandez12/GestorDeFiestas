@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Convierte una cuenta existente en superadministradora.
  */
@@ -24,6 +26,9 @@ class MakeSuperAdmin extends Command
 
     protected $description = 'Otorga acceso de superadministrador a una cuenta';
 
+    /**
+     * Convierte en superadministradora la cuenta del correo indicado.
+     */
     public function handle(): int
     {
         $user = User::query()->where('email', $this->argument('email'))->first();

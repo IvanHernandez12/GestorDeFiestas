@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Guarda las fotografías de un evento respetando el límite del paquete.
  */
@@ -35,6 +37,9 @@ class EventPhotoStore
         ];
     }
 
+    /**
+     * Guarda una foto respetando el límite del álbum.
+     */
     public function store(Event $event, UploadedFile $photo, ?Guest $guest = null): EventPhoto
     {
         return DB::transaction(function () use ($event, $photo, $guest): EventPhoto {

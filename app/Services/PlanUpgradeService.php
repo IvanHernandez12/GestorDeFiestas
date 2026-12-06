@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Amplía el plan de un evento sin perder invitados, mesas ni asientos.
  */
@@ -24,6 +26,9 @@ use Illuminate\Validation\ValidationException;
 
 class PlanUpgradeService
 {
+    /**
+     * Recibe acceso, distribución de mesas y bitácora.
+     */
     public function __construct(
         private EventAccess $access,
         private TableDistributionService $tables,
@@ -117,6 +122,9 @@ class PlanUpgradeService
         });
     }
 
+    /**
+     * Registra la compra de un plan con el estado indicado.
+     */
     private function createPurchase(User $user, Event $event, Plan $plan, string $status): PlanPurchase
     {
         return $event->planPurchases()->create([
@@ -130,6 +138,9 @@ class PlanUpgradeService
         ]);
     }
 
+    /**
+     * Cambia el plan del evento y ajusta su cupo conservando los datos.
+     */
     private function apply(Event $event, Plan $plan, ?User $user): void
     {
         $previousPlan = $event->effectivePlan();

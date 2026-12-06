@@ -1,4 +1,13 @@
 <script setup>
+/**
+ * @empresa Bigbitbyte
+ * @autor Carlos González Laines
+ * @asistencia Claude (IA)
+ * @creado 02/diciembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Barra de avance del desplazamiento.
+ */
+
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 

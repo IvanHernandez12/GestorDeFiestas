@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Permite a un proveedor consultar y editar su propia ficha.
  */
@@ -24,6 +26,9 @@ use Inertia\Response;
 
 class ProviderProfileController extends Controller
 {
+    /**
+     * Muestra el perfil del proveedor autenticado.
+     */
     public function edit(Request $request): Response
     {
         $provider = $this->provider($request);
@@ -37,6 +42,9 @@ class ProviderProfileController extends Controller
         ]);
     }
 
+    /**
+     * Guarda los cambios del perfil del proveedor.
+     */
     public function update(Request $request, ProviderCatalog $catalog): RedirectResponse
     {
         $catalog->save($this->provider($request), $request->validate(ProviderCatalog::rules()));
@@ -44,6 +52,9 @@ class ProviderProfileController extends Controller
         return back();
     }
 
+    /**
+     * Obtiene el perfil vinculado a la cuenta autenticada.
+     */
     private function provider(Request $request): Provider
     {
         $user = $request->user();

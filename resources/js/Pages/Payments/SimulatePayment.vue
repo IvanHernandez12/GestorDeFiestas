@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * @empresa Bigbitbyte
+ * @autor Ivan Hernandez Hinojosa
+ * @creado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
+ * @descripción Página de pago de prueba.
+ */
+
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
@@ -58,7 +66,7 @@ function confirmPayment() {
                     <AppIcon name="credit-card" :size="28" :stroke-width="1.7" />
                 </div>
                 <p class="mt-5 text-center text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Modo simulación</p>
-                <h1 id="payment-title" class="mt-2 text-center text-2xl font-bold text-slate-950">Confirma tu pago</h1>
+                <h1 id="payment-title" class="mt-2 text-center text-3xl font-bold text-slate-950">Confirma tu pago</h1>
                 <p class="mt-2 text-center text-sm text-slate-600">{{ title }}</p>
 
                 <ol class="mt-6 flex items-center justify-center gap-2 text-[11px] font-bold text-slate-400" aria-label="Pasos del pago">

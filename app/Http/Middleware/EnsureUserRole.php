@@ -3,11 +3,13 @@
 /**
  * @empresa Bigbitbyte
  *
- * @autor Claude AI
+ * @autor Carlos González Laines
+ *
+ * @asistencia Claude (IA)
  *
  * @creado 03/diciembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Restringe rutas por tipo de cuenta y expulsa cuentas desactivadas.
  */
@@ -24,6 +26,9 @@ class EnsureUserRole
 {
     public const INACTIVE_MESSAGE = 'Tu cuenta está desactivada. Contacta al administrador.';
 
+    /**
+     * Permite el paso solo a cuentas activas con alguno de los tipos indicados.
+     */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
@@ -44,6 +49,9 @@ class EnsureUserRole
         return redirect($user->role->homePath());
     }
 
+    /**
+     * Cierra el acceso de una cuenta desactivada.
+     */
     private function rejectInactive(Request $request): Response
     {
         if ($request->expectsJson() || $request->is('api/*')) {

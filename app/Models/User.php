@@ -7,7 +7,7 @@
  *
  * @creado 8/octubre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Representa una cuenta organizadora del sistema.
  */
@@ -37,6 +37,9 @@ class User extends Authenticatable
     /** @var array<string, mixed> */
     protected $attributes = ['role' => 'organizer', 'is_active' => true];
 
+    /**
+     * Indica si la cuenta es superadministradora.
+     */
     public function isSuperAdmin(): bool
     {
         return $this->role === UserRole::SuperAdmin;
