@@ -24,6 +24,7 @@ use App\Services\EventLifecycle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -56,6 +57,7 @@ class PublicGuestController extends Controller
             'guest' => [
                 'id' => $guest->id,
                 'name' => $guest->name,
+                'status' => $guest->status,
                 'category' => $guest->category?->name,
                 'category_color' => $guest->category?->color,
                 'invitation_status' => $guest->invitation_status,
@@ -92,6 +94,48 @@ class PublicGuestController extends Controller
                 'width' => (int) $space->width,
                 'height' => (int) $space->height,
             ])->all(),
+        ]);
+    }
+
+    /**
+     * Registra la respuesta individual de asistencia asociada con un token QR.
+     */
+    public function updateStatus(Request $request, string $qrToken): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'string', Rule::in(Guest::statuses())],
+        ]);
+        $guest = $this->findGuestByToken($qrToken);
+
+        if (! $guest instanceof Guest || ! $this->access->allows($guest->event, 'view')) {
+            return response()->json([
+                'message' => 'Invitación no encontrada',
+            ], 404);
+        }
+
+        if ($this->lifecycle->phaseFor($guest->event) !== EventPhase::Planning) {
+            return response()->json([
+                'message' => 'Las confirmaciones ya están cerradas para este evento.',
+            ], 403);
+        }
+
+        $updatedGuest = DB::transaction(function () use ($guest, $validated): Guest {
+            $lockedGuest = Guest::query()->whereKey($guest->id)->lockForUpdate()->firstOrFail();
+            $lockedGuest->status = $validated['status'];
+            $lockedGuest->save();
+
+            return $lockedGuest;
+        });
+
+        return response()->json([
+            'message' => 'Respuesta registrada correctamente.',
+            'guest' => [
+                'id' => $updatedGuest->id,
+                'name' => $updatedGuest->name,
+                'status' => $updatedGuest->status,
+                'invitation_status' => $updatedGuest->invitation_status,
+                'status_label' => Guest::statusLabel($updatedGuest->status),
+            ],
         ]);
     }
 
@@ -134,6 +178,76 @@ class PublicGuestController extends Controller
     }
 
     /**
+     * Registra a un invitado mediante el QR público de su categoría.
+     *
+     * @return JsonResponse<array<string, mixed>>
+     */
+    public function registerGuestInCategory(Request $request, string $publicUuid): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $category = $this->findCategoryByToken($publicUuid);
+
+        if (! $category instanceof GuestCategory || ! $this->access->allows($category->event, 'view')) {
+            return response()->json([
+                'message' => 'Invitación de categoría no encontrada',
+            ], 404);
+        }
+
+        $guest = DB::transaction(function () use ($category, $validated): Guest {
+            $lockedCategory = GuestCategory::query()->whereKey($category->id)->lockForUpdate()->firstOrFail();
+            $currentGuestCount = $lockedCategory->guests()->count();
+
+            if ($currentGuestCount >= (int) $lockedCategory->guest_count) {
+                throw ValidationException::withMessages([
+                    'category' => "La categoría «{$lockedCategory->name}» ya alcanzó su cupo de {$lockedCategory->guest_count} invitados.",
+                ]);
+            }
+
+            return Guest::query()->create([
+                'event_id' => $lockedCategory->event_id,
+                'category_id' => $lockedCategory->id,
+                'name' => $validated['name'],
+                'email' => $validated['email'] ?? null,
+                'qr_token' => (string) Str::uuid(),
+                'status' => Guest::STATUS_PENDING,
+            ]);
+        });
+
+        $guest->load('category');
+        $event = $category->event;
+
+        return response()->json([
+            'guest' => [
+                'id' => $guest->id,
+                'name' => $guest->name,
+                'email' => $guest->email,
+                'qr_token' => $guest->qr_token,
+                'status' => $guest->status,
+                'category' => $guest->category?->name,
+                'category_color' => $guest->category?->color,
+                'invitation_status' => $guest->invitation_status,
+                'invitation_status_label' => Guest::statusLabel($guest->invitation_status),
+            ],
+            'reservation' => null,
+            'event' => [
+                'id' => $event->id,
+                'public_uuid' => $event->public_uuid,
+                'name' => $event->name,
+                'date' => $event->event_date?->toDateString(),
+                'rules' => $event->rules,
+                'phase' => $this->lifecycle->phaseFor($event)->value,
+            ],
+            'can_upload_photos' => $this->access->allows($event, 'uploadPhotos'),
+            'venue' => $this->venuePayload($event->venue),
+            'spaces' => [],
+        ], 201);
+    }
+
+    /**
      * Registra la respuesta de un invitado a la invitación grupal de su categoría.
      */
     public function respondToCategoryInvitation(Request $request, string $publicUuid): JsonResponse
@@ -172,7 +286,10 @@ class PublicGuestController extends Controller
             Guest::query()
                 ->whereKey($guest->id)
                 ->lockForUpdate()
-                ->update(['invitation_status' => $validated['status']]);
+                ->update([
+                    'status' => $validated['status'],
+                    'invitation_status' => $validated['status'],
+                ]);
         });
 
         $category->load(['event.venue', 'guests' => fn ($query) => $query->orderBy('name')]);
