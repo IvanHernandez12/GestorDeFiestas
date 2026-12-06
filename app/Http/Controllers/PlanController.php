@@ -34,7 +34,7 @@ class PlanController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
-        $event = $lifecycle->activeEventFor($user);
+        $event = $upgrades->targetEventFor($user);
         $currentPlan = $event?->effectivePlan() ?? Plan::free();
 
         return Inertia::render('Plans/Index', [
@@ -64,7 +64,7 @@ class PlanController extends Controller
     /**
      * Inicia la compra simulada para ampliar el plan del evento en curso.
      */
-    public function subscribe(Request $request, Plan $plan, EventLifecycle $lifecycle, PlanUpgradeService $upgrades, MercadoPagoSandbox $sandbox): SymfonyResponse
+    public function subscribe(Request $request, Plan $plan, PlanUpgradeService $upgrades, MercadoPagoSandbox $sandbox): SymfonyResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -73,7 +73,7 @@ class PlanController extends Controller
             return back()->withErrors(['subscribe' => 'El plan Gratuito no requiere suscripción.']);
         }
 
-        $event = $lifecycle->activeEventFor($user);
+        $event = $upgrades->targetEventFor($user);
         $error = $event === null ? 'Crea un evento antes de ampliar su plan.' : $upgrades->upgradeError($event, $plan);
 
         if ($error !== null) {

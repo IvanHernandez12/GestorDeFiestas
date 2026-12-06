@@ -28,7 +28,7 @@ const actions = [
 ];
 
 const availableActions = computed(() => {
-    const event = page.props.activeEvent;
+    const event = page.props.eventQuota?.canCreate === false ? page.props.activeEvent : null;
     const role = page.props.auth?.user?.role;
     const roleActions = {
         superadmin: [{ label: 'Usuarios y proveedores', description: 'Administrar cuentas', href: '/admin/users', icon: 'users', group: 'Navegar', keywords: 'admin superadministrador proveedores' }],

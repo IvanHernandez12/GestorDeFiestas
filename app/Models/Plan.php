@@ -41,9 +41,17 @@ class Plan extends Model
     public static function fromCatalog(string $slug): self
     {
         $definition = config("business.plans.{$slug}");
-        unset($definition['features']);
+        unset($definition['features'], $definition['max_events']);
 
         return self::query()->firstOrCreate(['slug' => $slug], $definition);
+    }
+
+    /**
+     * Número de eventos activos que cubre el plan.
+     */
+    public function maxEvents(): int
+    {
+        return (int) config("business.plans.{$this->slug}.max_events", 1);
     }
 
     /**

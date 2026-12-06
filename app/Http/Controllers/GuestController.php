@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 20/noviembre/2026
  *
- * @modificado 25/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Lista, registra y asigna sillas a los invitados de eventos propios.
  */
@@ -200,7 +202,7 @@ class GuestController extends Controller
             'qr_png' => [
                 'required',
                 'string',
-                'max:20000',
+                'max:100000',
                 'regex:/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/',
             ],
         ]);
@@ -211,8 +213,14 @@ class GuestController extends Controller
             ]);
         }
 
+        if (config('mail.default') === 'log') {
+            return response()->json(['message' => 'El envío de correo no está configurado: la invitación no salió. Configura el servidor de correo en el archivo .env.'], 503);
+        }
+
         $guest->load('event.venue');
-        $invitationUrl = route('public.invitations.show', ['qr_token' => $guest->qr_token]);
+        $publicUrl = rtrim((string) config('app.public_url'), '/');
+        $path = route('public.invitations.show', ['qr_token' => $guest->qr_token], false);
+        $invitationUrl = $publicUrl === '' ? url($path) : $publicUrl.$path;
 
         try {
             Mail::to($guest->email)->send(new GuestInvitation(

@@ -7,9 +7,9 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 05/diciembre/2026
  *
- * @descripción Bloquea la creación de eventos que excedan el plan gratuito.
+ * @descripción Bloquea la creación de eventos que excedan el plan de la cuenta.
  */
 
 namespace App\Http\Middleware;
@@ -28,7 +28,7 @@ class CheckPlanLimits
     public function __construct(private PlanLimitService $planLimitService) {}
 
     /**
-     * Detiene solicitudes que excedan los límites configurados del plan gratuito.
+     * Detiene solicitudes que excedan los límites del plan de la cuenta.
      *
      * @param  Closure(Request): Response  $next
      */

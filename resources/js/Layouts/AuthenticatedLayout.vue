@@ -24,7 +24,7 @@ const isScrolled = ref(false);
 const isOffline = ref(false);
 const routeAnnouncement = ref('');
 const userMenuRef = ref(null);
-const activeEvent = computed(() => page.props.activeEvent ?? null);
+const canCreateEvent = computed(() => page.props.eventQuota?.canCreate ?? true);
 const isProvider = computed(() => user.value?.role === 'provider');
 const homeHref = computed(() => (isProvider.value ? '/provider/profile' : '/events'));
 const roleLinks = computed(() => {
@@ -136,7 +136,7 @@ function logOut() {
                         Mis eventos
                     </Link>
                     <Link
-                        v-if="!activeEvent && !isProvider"
+                        v-if="canCreateEvent && !isProvider"
                         href="/events/create"
                         class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
                         :class="isActive('/events/create') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
@@ -241,7 +241,7 @@ function logOut() {
                             <AppIcon name="calendar" :size="18" />
                             Mis eventos
                         </Link>
-                        <Link v-if="!activeEvent && !isProvider" href="/events/create" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 45ms" :class="isActive('/events/create') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events/create') ? 'page' : undefined" @click="closeMenus">
+                        <Link v-if="canCreateEvent && !isProvider" href="/events/create" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 45ms" :class="isActive('/events/create') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events/create') ? 'page' : undefined" @click="closeMenus">
                             <AppIcon name="plus" :size="18" />
                             Crear evento
                         </Link>

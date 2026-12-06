@@ -35,7 +35,7 @@ return new class extends Migration
         DB::table('plans')->where('slug', 'premium')->update(['slug' => 'advanced']);
 
         foreach (config('business.plans') as $slug => $definition) {
-            unset($definition['features']);
+            unset($definition['features'], $definition['max_events']);
             $definition['modules'] = json_encode($definition['modules']);
 
             DB::table('plans')->updateOrInsert(['slug' => $slug], [...$definition, 'updated_at' => now()]);

@@ -27,6 +27,7 @@ const props = defineProps({
     blockedReason: { type: String, default: null },
     activeEventId: { type: Number, default: null },
     maxGuests: { type: Number, required: true },
+    planName: { type: String, default: 'Gratuito' },
     minEventDate: { type: String, required: true },
     maxEventDate: { type: String, required: true },
 });
@@ -365,7 +366,7 @@ function submitEvent() {
     const guestCountValue = Number(form.guest_count);
 
     if (!Number.isInteger(guestCountValue) || guestCountValue < 1 || guestCountValue > props.maxGuests) {
-        errors.value.guest_count = [`El plan gratuito permite entre 1 y ${props.maxGuests} invitados.`];
+        errors.value.guest_count = [`El plan ${props.planName} permite entre 1 y ${props.maxGuests} invitados.`];
     }
 
     if (form.event_date < props.minEventDate || form.event_date > props.maxEventDate) {
@@ -503,7 +504,7 @@ function clearVenue() {
                     </Link>
                     <p class="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Nuevo evento</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Vamos a planear algo increíble.</h1>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Todo evento inicia en el plan Gratuito (hasta {{ maxGuests }} invitados). Puedes ampliarlo cuando quieras antes del gran día.</p>
+                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Este evento usará tu plan {{ planName }} (hasta {{ maxGuests }} invitados). Puedes ampliarlo cuando quieras antes del gran día.</p>
                 </div>
                 <div class="hidden size-16 place-items-center rounded-3xl bg-blue-50 text-blue-600 animate-float sm:grid">
                     <AppIcon name="sparkles" :size="30" :stroke-width="1.6" />
@@ -590,8 +591,8 @@ function clearVenue() {
                                     <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-medium text-slate-400">personas</span>
                                 </div>
                                 <p v-if="errors.guest_count" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.guest_count[0] }}</p>
-                                <p v-else-if="Number(form.guest_count) > maxGuests" class="mt-1.5 text-xs font-medium text-rose-600">El plan gratuito permite hasta {{ maxGuests }} invitados.</p>
-                                <p v-else class="mt-1.5 text-xs text-slate-500">Hasta {{ maxGuests }} en el plan gratuito.</p>
+                                <p v-else-if="Number(form.guest_count) > maxGuests" class="mt-1.5 text-xs font-medium text-rose-600">El plan {{ planName }} permite hasta {{ maxGuests }} invitados.</p>
+                                <p v-else class="mt-1.5 text-xs text-slate-500">Hasta {{ maxGuests }} en el plan {{ planName }}.</p>
                             </div>
                         </div>
 
@@ -819,7 +820,7 @@ function clearVenue() {
                         </div>
                         <div class="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Invitados</span><span class="font-semibold text-slate-800">{{ form.guest_count ? new Intl.NumberFormat('es-MX').format(Number(form.guest_count)) : '—' }}</span></div>
-                            <div class="flex justify-between gap-3"><span class="text-slate-500">Plan</span><span class="font-semibold text-slate-800">Gratuito</span></div>
+                            <div class="flex justify-between gap-3"><span class="text-slate-500">Plan</span><span class="font-semibold text-slate-800">{{ planName }}</span></div>
                             <div class="flex justify-between gap-3"><span class="text-slate-500">Salón</span><span class="max-w-40 truncate text-right font-semibold text-slate-800">{{ selectedVenue?.name ?? 'Por definir' }}</span></div>
                         </div>
                     </div>

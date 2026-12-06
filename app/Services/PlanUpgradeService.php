@@ -11,7 +11,7 @@
  *
  * @modificado 05/diciembre/2026
  *
- * @descripción Amplía el plan de un evento sin perder invitados, mesas ni asientos.
+ * @descripción Amplía el plan de un evento sin alterar su total de invitados, mesas ni asientos.
  */
 
 namespace App\Services;
@@ -27,13 +27,25 @@ use Illuminate\Validation\ValidationException;
 class PlanUpgradeService
 {
     /**
-     * Recibe acceso, distribución de mesas y bitácora.
+     * Recibe acceso, bitácora y ciclo de vida.
      */
     public function __construct(
         private EventAccess $access,
-        private TableDistributionService $tables,
         private EventActivityLogger $logger,
+        private EventLifecycle $lifecycle,
     ) {}
+
+    /**
+     * Evento sobre el que se registra una ampliación: el más lejano que la admite,
+     * porque la cobertura del plan dura lo que dure ese evento.
+     */
+    public function targetEventFor(User $user): ?Event
+    {
+        $active = $this->lifecycle->activeEventsFor($user);
+
+        return $active->reverse()->first(fn (Event $event): bool => $this->access->allows($event, 'upgrade'))
+            ?? $active->first();
+    }
 
     /**
      * Devuelve el motivo por el que el evento no puede cambiar al plan indicado.
@@ -139,17 +151,28 @@ class PlanUpgradeService
     }
 
     /**
-     * Cambia el plan del evento y ajusta su cupo conservando los datos.
+     * El plan cubre todos los eventos en curso de la cuenta. Solo sube el límite: el total
+     * de invitados y las mesas los decide el organizador.
      */
     private function apply(Event $event, Plan $plan, ?User $user): void
+    {
+        $this->changePlan($event, $plan, $user);
+
+        foreach ($this->lifecycle->activeEventsFor($event->user) as $other) {
+            if ($other->id !== $event->id && (float) $other->effectivePlan()->price < (float) $plan->price) {
+                $this->changePlan($other, $plan, $user);
+            }
+        }
+    }
+
+    /**
+     * Asigna el plan a un evento y lo anota en su bitácora.
+     */
+    private function changePlan(Event $event, Plan $plan, ?User $user): void
     {
         $previousPlan = $event->effectivePlan();
         $event->update(['plan_id' => $plan->id]);
         $event->setRelation('plan', $plan);
-
-        if ($plan->max_guests > (int) $event->guest_count) {
-            $this->tables->resize($event, $plan->max_guests);
-        }
 
         $this->logger->log($event, 'plan_upgraded', "Plan actualizado de {$previousPlan->name} a {$plan->name}.", $user);
     }

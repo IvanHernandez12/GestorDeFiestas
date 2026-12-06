@@ -7,7 +7,7 @@
  *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Renderiza las páginas Inertia del panel de eventos y administra su plano de mesas.
  */
@@ -84,7 +84,7 @@ class EventWebController extends Controller
     /**
      * Actualiza los datos editables de un evento en planeación. La fecha nunca cambia.
      */
-    public function update(Request $request, int $eventId, TableDistributionService $tables, EventActivityLogger $logger): JsonResponse
+    public function update(Request $request, int $eventId, TableDistributionService $tables, EventActivityLogger $logger, PlanLimitService $planLimits): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -107,11 +107,23 @@ class EventWebController extends Controller
             'guest_count.max' => "Tu plan permite hasta {$plan->max_guests} invitados.",
         ]);
 
-        DB::transaction(function () use ($event, $validated, $tables, $logger, $user): void {
+        DB::transaction(function () use ($event, $validated, $tables, $logger, $user, $planLimits): void {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $guestCount = $validated['guest_count'] ?? null;
             unset($validated['guest_count']);
-            $lockedEvent->update($validated);
+            $lockedEvent->fill($validated);
+            $newGuestCount = (int) ($guestCount ?? $lockedEvent->guest_count);
+
+            // Solo se revisa el cupo cuando cambian el salón o el total, para no bloquear otras ediciones.
+            if ($lockedEvent->isDirty('venue_id') || $newGuestCount !== (int) $lockedEvent->guest_count) {
+                $venueError = $planLimits->venueCapacityError($lockedEvent->venue()->first(), $newGuestCount);
+
+                if ($venueError !== null) {
+                    throw ValidationException::withMessages([$lockedEvent->isDirty('venue_id') ? 'venue_id' : 'guest_count' => $venueError]);
+                }
+            }
+
+            $lockedEvent->save();
 
             if ($guestCount !== null && (int) $guestCount !== (int) $lockedEvent->guest_count) {
                 try {
@@ -135,11 +147,14 @@ class EventWebController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
+        $accountPlan = $planLimitService->accountPlan($user);
+
         return Inertia::render('Events/Create', [
             'categoryColors' => GuestCategory::allowedColors(),
             'blockedReason' => $planLimitService->eventCreationError($user, 0),
             'activeEventId' => $lifecycle->activeEventFor($user)?->id,
-            'maxGuests' => Plan::free()->max_guests,
+            'maxGuests' => $accountPlan->max_guests,
+            'planName' => $accountPlan->name,
             'minEventDate' => $lifecycle->earliestEventDate()->toDateString(),
             'maxEventDate' => $lifecycle->latestEventDate()->toDateString(),
         ]);
@@ -229,7 +244,9 @@ class EventWebController extends Controller
                 'position_y' => $validated['position_y'] ?? 0,
             ]);
             $floorPlan->place($lockedEvent, $table);
+            $previousSeats = (int) $lockedEvent->tables()->sum('capacity');
             $table->save();
+            $floorPlan->assertSeatsFit($lockedEvent, $previousSeats);
 
             return $table;
         });
@@ -263,7 +280,9 @@ class EventWebController extends Controller
                 $floorPlan->assertFree($lockedEvent, $table);
             }
 
+            $previousSeats = (int) $lockedEvent->tables()->sum('capacity');
             $table->save();
+            $floorPlan->assertSeatsFit($lockedEvent, $previousSeats);
 
             if (isset($validated['capacity'])) {
                 $table->guests()

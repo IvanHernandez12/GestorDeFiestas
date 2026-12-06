@@ -1,16 +1,16 @@
 # Especificación del Sistema: Gestor de eventos Bigbitbyte
 
 ## 1. Módulo de Planes y Auth
-Los planes se compran **por evento** y se miden por capacidad de invitados. Cada usuario gestiona **un evento activo a la vez**. Catálogo en `config/business.php`.
+Cada plan cubre un número de **eventos activos a la vez** y una capacidad de invitados por evento. Catálogo en `config/business.php`.
 
-| Plan | Precio (MXN / evento) | Invitados | Módulos |
-| :--- | :---: | :---: | :--- |
-| Gratuito | $0 | 10 | Invitados e invitaciones QR |
-| Básico | $100 | 50 | + Croquis 2D, presupuesto, proveedores |
-| Intermedio | $250 | 100 | + 10% de descuento en proveedores, reportes (impresión y CSV) |
-| Avanzado | $499 | 250 | + Álbum (200 fotos de 2 MB), asistente de acomodo, bitácora y folio |
+| Plan | Precio (MXN) | Eventos a la vez | Invitados por evento | Módulos |
+| :--- | :---: | :---: | :---: | :--- |
+| Gratuito | $0 | 1 | 10 | Invitados e invitaciones QR |
+| Básico | $100 | 3 | 50 | + Croquis 2D, presupuesto, proveedores |
+| Intermedio | $250 | 5 | 100 | + 10% de descuento en proveedores, reportes (impresión y CSV) |
+| Avanzado | $499 | 8 | 250 | + Álbum (200 fotos de 2 MB), asistente de acomodo, bitácora y folio |
 
-- Todo evento inicia en Gratuito. En planeación puede ampliarse pagando la diferencia, conservando los datos.
+- Un evento nuevo hereda el plan más alto pagado en un evento todavía en curso; sin él inicia en Gratuito. Al terminar el evento pagado, los heredados conservan su plan pero ya no extienden la cobertura. En planeación puede ampliarse pagando la diferencia: se actualizan todos los eventos en curso, conservando los datos. Ampliar sube el límite; no cambia el total de invitados ni agrega mesas.
 - La compra de planes opera solo en modo simulación (`PAYMENT_SIMULATION=true`).
 - **App Móvil:** Los invitados no tienen login. Acceden mediante un token UUID público generado por el evento.
 
@@ -21,8 +21,8 @@ La fecha del evento es el Día 0, evaluada en la zona horaria `business.timezone
 | :--- | :--- | :--- |
 | Planeación | Hasta Día -1 | Edición según plan |
 | Día del evento | Día 0 | Solo lectura; se registra asistencia y se suben fotos |
-| Resumen | Día +1 | Consulta y fotos; no se puede crear otro evento |
-| Pasado | Día +2 a +16 | Consulta con vista de plan Gratuito; descarga de fotos; ya se puede crear otro evento |
+| Resumen | Día +1 | Consulta y fotos; el evento sigue ocupando lugar en el plan |
+| Pasado | Día +2 a +16 | Consulta con vista de plan Gratuito; descarga de fotos; libera su lugar en el plan |
 | Expirado | Día +17 | Fuera de la vista |
 
 - La fecha se elige entre 15 días y 6 meses a partir de hoy, se confirma en un diálogo y no puede modificarse.
@@ -44,7 +44,7 @@ La fecha del evento es el Día 0, evaluada en la zona horaria `business.timezone
 - **Regla:** Máx 8 personas por mesa.
 - **Prioridad:** Cat 1 (más cerca del escenario/pista de baile/mesa de novios), Cat 2, etc.
 - **Algoritmo:** Divide a los invitados de Cat 1 en bloques de 8 (ej. 20 = 8+8+4) y asigna las mesas más cercanas al punto focal.
-- **Interfaz:** Canvas interactivo (Konva.js) donde el organizador puede arrastrar mesas y áreas, respetando el aforo del salón.
+- **Interfaz:** Canvas interactivo (Konva.js) donde el organizador puede arrastrar mesas y áreas, respetando el aforo del salón. Puede eliminar mesas y espacios (menos el escenario principal), uno o varios a la vez, con confirmación y deshacer.
 
 ## 4. Paquetes Dinámicos
 - Basado en el presupuesto restante y el tipo de evento.

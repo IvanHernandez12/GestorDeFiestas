@@ -114,6 +114,12 @@ class TableDistributionService
             // Tras reducir y volver a ampliar, las sillas que sobraron se reutilizan.
             $missingSeats = min($generalCount - $previousCount, $generalCount - $generalSeats);
 
+            $venueCapacity = (int) $event->venue?->capacity;
+
+            if ($venueCapacity > 0) {
+                $missingSeats = min($missingSeats, $venueCapacity - (int) $event->tables()->sum('capacity'));
+            }
+
             if ($missingSeats > 0) {
                 $this->addTables($event, $general, $missingSeats);
                 $this->floorPlan->arrange($event);

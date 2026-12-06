@@ -2,13 +2,14 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
+ * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Muestra el detalle del evento y sus pestañas de gestión.
  */
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import QrcodeVue from 'qrcode.vue';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
@@ -30,6 +31,7 @@ const props = defineProps({
     },
 });
 
+const page = usePage();
 const editableTables = ref([...(props.event.tables ?? [])]);
 const editableSpaces = ref([...(props.event.event_spaces ?? props.event.eventSpaces ?? [])]);
 
@@ -153,8 +155,13 @@ const filteredGuests = computed(() => {
     });
 });
 
+/** Base de los enlaces que se comparten con invitados. */
+function publicBaseUrl() {
+    return page.props.publicUrl || window.location.origin;
+}
+
 function guestInvitationUrl(guest) {
-    return `${window.location.origin}/invitacion/${guest.qr_token}`;
+    return `${publicBaseUrl()}/invitacion/${guest.qr_token}`;
 }
 
 function exportGuestsCsv() {
@@ -186,9 +193,7 @@ function exportGuestsCsv() {
     window.URL.revokeObjectURL(url);
     notify.success('Lista exportada', `${filteredGuests.value.length} invitados en el archivo CSV.`);
 }
-const invitationUrl = computed(() => selectedGuest.value
-    ? `${window.location.origin}/invitacion/${selectedGuest.value.qr_token}`
-    : '');
+const invitationUrl = computed(() => (selectedGuest.value ? guestInvitationUrl(selectedGuest.value) : ''));
 const eventQrValue = computed(() => props.event.public_uuid ?? `EVT-${props.event.id}`);
 const eventCountdown = computed(() => {
     if (props.event.phase === 'event_day') {
@@ -315,7 +320,7 @@ watch(
 
 function categoryQrValue(category) {
     return category.public_uuid
-        ? `${window.location.origin}/invitacion/categoria/${category.public_uuid}`
+        ? `${publicBaseUrl()}/invitacion/categoria/${category.public_uuid}`
         : '';
 }
 
@@ -519,6 +524,16 @@ function showGuestQr(guest) {
     selectedGuest.value = guest;
     invitationSuccess.value = '';
     invitationError.value = '';
+}
+
+/** Envía la invitación desde la lista y deja visible su QR con el resultado. */
+function emailInvitation(guest) {
+    if (isSendingInvitation.value) {
+        return;
+    }
+
+    showGuestQr(guest);
+    sendGuestInvitation();
 }
 
 async function sendGuestInvitation() {
@@ -807,7 +822,7 @@ async function assignSeatsAutomatically() {
                             <table class="w-full min-w-[600px] text-left text-sm">
                                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3 font-semibold">Nombre</th><th class="px-4 py-3 font-semibold">Correo</th><th class="px-4 py-3 font-semibold">Categoría</th><th class="px-4 py-3 font-semibold">Estatus</th><th v-if="permissions.viewLayout" class="px-4 py-3 font-semibold">Silla</th><th v-if="showsAttendance" class="px-4 py-3 font-semibold">Asistencia</th><th class="px-4 py-3 font-semibold">QR</th></tr></thead>
                                 <tbody class="divide-y divide-slate-100">
-                                    <tr v-for="guest in filteredGuests" :key="guest.id" class="transition hover:bg-slate-50/70"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500"><span class="inline-flex items-center gap-2"><span v-if="guest.category" class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: guest.category.color || '#64748b' }"></span>{{ guest.category?.name ?? '—' }}</span></td><td class="px-4 py-3"><StatusBadge :status="guest.invitation_status ?? 'pending'" show-icon /></td><td v-if="permissions.viewLayout" class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td v-if="showsAttendance" class="px-4 py-3"><button v-if="permissions.checkIn" type="button" class="min-h-10 rounded-lg border px-3 text-xs font-bold disabled:opacity-50" :class="guest.attended_at ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500'" :aria-pressed="Boolean(guest.attended_at)" :aria-label="`Asistencia de ${guest.name}`" :disabled="savingAttendanceId === guest.id" @click="toggleAttendance(guest)">{{ guest.attended_at ? '✓ Llegó' : 'Marcar llegada' }}</button><StatusBadge v-else :status="guest.attended_at ? 'success' : 'neutral'" :label="guest.attended_at ? 'Asistió' : 'Faltó'" show-icon /></td><td class="px-4 py-3"><div class="flex items-center gap-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button><button type="button" class="text-slate-400 transition hover:text-slate-700" aria-label="Copiar enlace de invitación" title="Copiar enlace" @click="copyText(guestInvitationUrl(guest), 'Enlace copiado', `Invitación de ${guest.name}`)"><AppIcon name="copy" :size="14" /></button><template v-if="permissions.manageGuests"><button type="button" class="text-slate-400 transition hover:text-blue-700" :aria-label="`Editar a ${guest.name}`" title="Editar" @click="editGuest(guest)"><AppIcon name="edit" :size="14" /></button><button type="button" class="text-slate-400 transition hover:text-rose-600" :aria-label="`Eliminar a ${guest.name}`" title="Eliminar" @click="guestPendingDeletion = guest"><AppIcon name="trash" :size="14" /></button></template></div></td></tr>
+                                    <tr v-for="guest in filteredGuests" :key="guest.id" class="transition hover:bg-slate-50/70"><td class="px-4 py-3 font-semibold text-slate-800">{{ guest.name }}</td><td class="px-4 py-3 text-slate-500">{{ guest.email || '—' }}</td><td class="px-4 py-3 text-slate-500"><span class="inline-flex items-center gap-2"><span v-if="guest.category" class="size-2.5 shrink-0 rounded-full" :style="{ backgroundColor: guest.category.color || '#64748b' }"></span>{{ guest.category?.name ?? '—' }}</span></td><td class="px-4 py-3"><StatusBadge :status="guest.invitation_status ?? 'pending'" show-icon /></td><td v-if="permissions.viewLayout" class="px-4 py-3 text-slate-500">{{ guest.table ? 'Mesa ' + guest.table.table_number + ' · ' + guest.seat_number : '—' }}</td><td v-if="showsAttendance" class="px-4 py-3"><button v-if="permissions.checkIn" type="button" class="min-h-10 rounded-lg border px-3 text-xs font-bold disabled:opacity-50" :class="guest.attended_at ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500'" :aria-pressed="Boolean(guest.attended_at)" :aria-label="`Asistencia de ${guest.name}`" :disabled="savingAttendanceId === guest.id" @click="toggleAttendance(guest)">{{ guest.attended_at ? '✓ Llegó' : 'Marcar llegada' }}</button><StatusBadge v-else :status="guest.attended_at ? 'success' : 'neutral'" :label="guest.attended_at ? 'Asistió' : 'Faltó'" show-icon /></td><td class="px-4 py-3"><div class="flex items-center gap-3"><button type="button" class="font-semibold text-blue-600 hover:text-blue-700" @click="showGuestQr(guest)">Ver QR</button><button type="button" class="text-slate-400 transition hover:text-slate-700" aria-label="Copiar enlace de invitación" title="Copiar enlace" @click="copyText(guestInvitationUrl(guest), 'Enlace copiado', `Invitación de ${guest.name}`)"><AppIcon name="copy" :size="14" /></button><template v-if="permissions.manageGuests"><button v-if="guest.email" type="button" class="text-slate-400 transition hover:text-blue-700 disabled:opacity-40" :aria-label="`Enviar invitación por correo a ${guest.name}`" title="Enviar invitación por correo" :disabled="isSendingInvitation" @click="emailInvitation(guest)"><AppIcon name="mail" :size="14" /></button><button type="button" class="text-slate-400 transition hover:text-blue-700" :aria-label="`Editar a ${guest.name}`" title="Editar" @click="editGuest(guest)"><AppIcon name="edit" :size="14" /></button><button type="button" class="text-slate-400 transition hover:text-rose-600" :aria-label="`Eliminar a ${guest.name}`" title="Eliminar" @click="guestPendingDeletion = guest"><AppIcon name="trash" :size="14" /></button></template></div></td></tr>
                                     <tr v-if="isLoadingGuests">
                                         <td :colspan="guestColumns" class="px-4 py-10 text-center text-slate-500">
                                             <span class="inline-flex items-center gap-2">
@@ -854,11 +869,11 @@ async function assignSeatsAutomatically() {
                             </div>
                         </div>
                         <div v-if="selectedGuest" class="mx-auto flex max-w-2xl flex-col items-center gap-5 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center sm:flex-row sm:text-left">
-                            <div class="rounded-xl bg-white p-3 shadow-sm"><QrcodeVue :value="selectedGuestQrValue" :size="168" level="M" render-as="svg" /></div>
+                            <div class="rounded-xl bg-white p-3 shadow-sm"><QrcodeVue :value="invitationUrl" :size="168" level="M" render-as="svg" /></div>
                             <div class="flex-1">
                                 <p class="text-xs font-bold uppercase tracking-wide text-blue-600">QR del invitado</p>
                                 <h3 class="mt-1 text-lg font-bold text-slate-950">{{ selectedGuest.name }}</h3>
-                                <p class="mt-2 text-sm text-slate-500">La app Flutter puede leer este token o el invitado puede abrir su invitación pública.</p>
+                                <p class="mt-2 text-sm text-slate-500">Código personal: al escanearlo se abren los detalles del evento. Puedes enviarlo a su correo.</p>
                                 <p class="mt-2 break-all font-mono text-xs text-slate-500">{{ selectedGuest.qr_token }}</p>
                                 <button v-if="permissions.manageGuests && selectedGuest.email" type="button" :disabled="isSendingInvitation" class="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0" @click="sendGuestInvitation">
                                     <LoadingSpinner v-if="isSendingInvitation" :size="14" label="Enviando invitación" />

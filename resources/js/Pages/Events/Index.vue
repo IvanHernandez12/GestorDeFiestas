@@ -25,7 +25,8 @@ const props = defineProps({
     },
 });
 const page = usePage();
-const activeEvent = computed(() => page.props.activeEvent ?? null);
+const quota = computed(() => page.props.eventQuota ?? null);
+const blockedEvent = computed(() => (quota.value?.canCreate === false ? page.props.activeEvent : null));
 const showPastEvents = ref(false);
 const searchQuery = ref('');
 const statusFilter = ref('all');
@@ -275,10 +276,11 @@ function countdownLabel(event) {
                         Organiza tu evento <span class="bg-gradient-to-r from-blue-600 via-sky-500 to-violet-500 bg-clip-text text-transparent">de principio a fin.</span>
                     </h1>
                     <p class="mt-4 max-w-xl text-base leading-7 text-slate-600">Crea el evento, recibe recomendaciones de proveedores, gestiona invitados y comparte invitaciones con QR.</p>
+                    <p v-if="quota" class="mt-3 text-sm font-semibold text-slate-700">Plan {{ quota.plan }}: {{ quota.used }} de {{ quota.limit }} {{ quota.limit === 1 ? 'evento activo' : 'eventos activos' }} · <Link href="/plans" class="text-blue-700 hover:underline">Ver planes</Link></p>
                 </div>
-                <Link :href="activeEvent ? `/events/${activeEvent.id}` : '/events/create'" class="btn-sheen group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
-                    <AppIcon :name="activeEvent ? 'calendar' : 'plus'" :size="18" :stroke-width="2" />
-                    {{ activeEvent ? 'Ir a mi evento en curso' : 'Iniciar evento' }}
+                <Link :href="blockedEvent ? `/events/${blockedEvent.id}` : '/events/create'" class="btn-sheen group inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 self-start rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-pill transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-600/30 focus:outline-none focus:ring-4 focus:ring-blue-200 active:translate-y-0 active:scale-[.98] lg:self-auto">
+                    <AppIcon :name="blockedEvent ? 'calendar' : 'plus'" :size="18" :stroke-width="2" />
+                    {{ blockedEvent ? 'Ir a mi evento en curso' : events.length ? 'Crear otro evento' : 'Iniciar evento' }}
                     <AppIcon name="arrow-right" :size="16" class="transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
             </div>

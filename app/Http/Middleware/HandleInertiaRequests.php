@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 03/diciembre/2026
+ * @modificado 05/diciembre/2026
  *
  * @descripción Comparte datos globales y configura las respuestas Inertia.
  */
@@ -15,6 +17,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\EventLifecycle;
+use App\Services\PlanLimitService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -50,6 +53,7 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            'publicUrl' => rtrim((string) config('app.public_url'), '/') ?: null,
             'auth' => [
                 'user' => $request->user()?->only('id', 'name', 'email', 'role'),
             ],
@@ -57,6 +61,11 @@ class HandleInertiaRequests extends Middleware
                 $user = $request->user();
 
                 return $user === null ? null : app(EventLifecycle::class)->activeEventFor($user)?->only('id', 'name');
+            },
+            'eventQuota' => function () use ($request): ?array {
+                $user = $request->user();
+
+                return $user === null ? null : app(PlanLimitService::class)->eventQuota($user);
             },
         ];
     }

@@ -20,6 +20,7 @@ use App\Models\Guest;
 use App\Models\Package;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\Venue;
 use App\Services\BudgetService;
 use App\Services\EventLifecycle;
 use App\Services\PlanUpgradeService;
@@ -43,6 +44,19 @@ function lifecycleEvent(User $user, string $planSlug, string $date = '2027-03-10
     app(TableDistributionService::class)->distribute($event);
 
     return $event->fresh();
+}
+
+function lifecycleVenue(int $capacity): Venue
+{
+    return Venue::query()->create([
+        'name' => "Salón {$capacity}",
+        'address' => 'Toluca',
+        'lat' => 19.29,
+        'lng' => -99.65,
+        'capacity' => $capacity,
+        'min_price' => 1000,
+        'max_price' => 2000,
+    ]);
 }
 
 function lifecycleGuest(Event $event, string $name = 'Ana'): Guest
@@ -141,7 +155,7 @@ test('shows past events with free plan visibility and hides expired ones', funct
     $this->actingAs($user, 'sanctum')->getJson("/api/events/{$expired->id}")->assertNotFound();
 });
 
-test('upgrading keeps guests and seats while opening the new capacity', function (): void {
+test('upgrading raises the plan limit without changing guests, tables or seats', function (): void {
     $user = User::factory()->create();
     $event = lifecycleEvent($user, 'free');
     $guest = lifecycleGuest($event);
@@ -150,9 +164,51 @@ test('upgrading keeps guests and seats while opening the new capacity', function
 
     app(PlanUpgradeService::class)->upgrade($user, $event, Plan::fromCatalog('basic'));
 
-    expect($event->fresh()->guest_count)->toBe(50)
-        ->and((int) $event->tables()->sum('capacity'))->toBe(50)
+    expect($event->fresh()->guest_count)->toBe(10)
+        ->and($event->fresh()->effectivePlan()->max_guests)->toBe(50)
+        ->and((int) $event->tables()->sum('capacity'))->toBe(10)
         ->and($guest->fresh()->only('table_id', 'seat_number'))->toBe(['table_id' => $table->id, 'seat_number' => 1]);
+});
+
+test('never lets the guest total exceed the venue capacity', function (): void {
+    $user = User::factory()->create();
+    $event = lifecycleEvent($user, 'intermediate', guests: 100);
+    $event->update(['venue_id' => lifecycleVenue(120)->id]);
+
+    app(PlanUpgradeService::class)->upgrade($user, $event, Plan::fromCatalog('advanced'));
+
+    expect((int) $event->tables()->sum('capacity'))->toBe(100);
+    $this->actingAs($user)
+        ->patchJson("/events/{$event->id}", ['guest_count' => 250])
+        ->assertJsonValidationErrors('guest_count');
+    $this->actingAs($user)
+        ->patchJson("/events/{$event->id}", ['guest_count' => 120])
+        ->assertOk();
+    $this->actingAs($user)
+        ->patchJson("/events/{$event->id}", ['venue_id' => lifecycleVenue(30)->id])
+        ->assertJsonValidationErrors('venue_id');
+
+    expect($event->fresh()->guest_count)->toBe(120)
+        ->and((int) $event->tables()->sum('capacity'))->toBe(120);
+});
+
+test('blocks seats beyond the venue capacity and allows removing tables', function (): void {
+    $user = User::factory()->create();
+    $event = lifecycleEvent($user, 'basic', guests: 16);
+    $event->update(['venue_id' => lifecycleVenue(16)->id]);
+    $table = $event->tables()->firstOrFail();
+
+    $this->actingAs($user)
+        ->postJson("/events/{$event->id}/tables", ['capacity' => 8])
+        ->assertJsonValidationErrors('capacity');
+    $this->actingAs($user)
+        ->deleteJson("/events/{$event->id}/tables/{$table->id}")
+        ->assertOk();
+    $this->actingAs($user)
+        ->postJson("/events/{$event->id}/tables", ['capacity' => 8])
+        ->assertCreated();
+
+    expect((int) $event->tables()->sum('capacity'))->toBe(16);
 });
 
 test('charges only the difference between plans', function (): void {
