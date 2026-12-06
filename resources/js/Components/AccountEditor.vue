@@ -2,7 +2,6 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Formulario del superadministrador para crear o editar cuentas y fichas de proveedor.

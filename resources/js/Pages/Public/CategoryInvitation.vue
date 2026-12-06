@@ -2,7 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
- * @asistencia Claude (IA)
+
  * @creado 26/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Permite responder la invitación grupal de una categoría y muestra el avance de respuestas.

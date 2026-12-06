@@ -5,8 +5,6 @@
  *
  * @autor Jorge Darien Cabrera Bastidas
  *
- * @asistencia Antigravity (IA)
- *
  * @creado 29/noviembre/2026
  *
  * @modificado 05/diciembre/2026

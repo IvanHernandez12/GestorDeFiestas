@@ -2,7 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
+ 
  * @creado 03/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Panel donde el proveedor mantiene su ficha publicada.

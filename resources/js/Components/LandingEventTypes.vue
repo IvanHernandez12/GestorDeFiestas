@@ -1,8 +1,7 @@
-<script setup>
+﻿<script setup>
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Beneficios por tipo de evento con una invitación de ejemplo para cada uno.

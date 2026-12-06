@@ -2,7 +2,6 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
  * @creado 02/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Anima el cambio de un valor numérico.

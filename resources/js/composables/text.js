@@ -1,7 +1,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
+
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Utilidades de texto: plurales, importes, fechas y búsquedas sin distinguir acentos.

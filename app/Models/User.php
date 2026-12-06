@@ -5,8 +5,6 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
- * @asistencia Claude (IA)
- *
  * @creado 8/octubre/2026
  *
  * @modificado 05/diciembre/2026

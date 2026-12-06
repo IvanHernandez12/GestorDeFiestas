@@ -1,8 +1,7 @@
-<script setup>
+﻿<script setup>
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
  * @creado 03/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Lista lateral de invitados para buscarlos y arrastrarlos a una silla del plano.

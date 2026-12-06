@@ -1,7 +1,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
+
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Textos y regreso a la lista compartidos por las vistas del superadministrador.

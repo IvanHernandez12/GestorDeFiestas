@@ -1,11 +1,10 @@
 <?php
+namespace App\Console\Commands;
 
 /**
  * @empresa Bigbitbyte
  *
  * @autor Carlos González Laines
- *
- * @asistencia Claude (IA)
  *
  * @creado 02/diciembre/2026
  *
@@ -13,8 +12,6 @@
  *
  * @descripción Cancela por soporte un evento capturado por error o suspendido.
  */
-
-namespace App\Console\Commands;
 
 use App\Models\Event;
 use App\Services\EventActivityLogger;

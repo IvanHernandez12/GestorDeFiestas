@@ -1,11 +1,10 @@
-<?php
+﻿<?php
 
 /**
  * @empresa Bigbitbyte
  *
  * @autor Ivan Hernandez Hinojosa
  *
- * @asistencia Claude (IA)
  *
  * @creado 25/noviembre/2026
  *

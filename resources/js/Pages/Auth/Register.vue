@@ -1,8 +1,7 @@
-<script setup>
+﻿<script setup>
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
- * @asistencia Claude (IA)
  * @creado 24/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Presenta el formulario de registro web.

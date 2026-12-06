@@ -1,7 +1,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
+
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Nombres visibles de los módulos de cada plan, compartidos por las tablas comparativas.

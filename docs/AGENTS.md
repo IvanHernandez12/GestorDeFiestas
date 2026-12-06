@@ -15,7 +15,7 @@ Eres un desarrollador experto en Laravel 13, Vue 3 y Flutter. Estás trabajando 
    /**
     * @empresa Bigbitbyte
     * @autor [Nombre completo del integrante responsable]
-    * @asistencia [Herramienta de IA, solo si se usó]
+
     * * @creado [Fecha actual: DD/mes/YYYY]
     * @modificado [Fecha actual: DD/mes/YYYY]
     * @descripción [Breve descripción de lo que hace el archivo]

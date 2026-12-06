@@ -1,8 +1,7 @@
-<script setup>
+﻿<script setup>
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Tarjeta de una categoría: QR de grupo, avance de respuestas, edición y eliminación.

@@ -1,8 +1,7 @@
-<script setup>
+﻿<script setup>
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
- * @asistencia Claude (IA)
  * @creado 29/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Página pública de presentación del Gestor de eventos Bigbitbyte.

@@ -2,7 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Ivan Hernandez Hinojosa
- * @asistencia Claude (IA)
+
  * @creado 25/noviembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Muestra públicamente los datos del evento a partir del token QR del invitado.

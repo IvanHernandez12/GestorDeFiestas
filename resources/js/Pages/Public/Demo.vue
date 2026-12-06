@@ -2,7 +2,7 @@
 /**
  * @empresa Bigbitbyte
  * @autor Carlos González Laines
- * @asistencia Claude (IA)
+ 
  * @creado 05/diciembre/2026
  * @modificado 05/diciembre/2026
  * @descripción Demostración interactiva con datos ficticios que solo viven en el navegador.
