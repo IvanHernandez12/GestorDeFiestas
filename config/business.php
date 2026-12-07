@@ -34,6 +34,8 @@ return [
     'photos' => [
         'limit' => 200,
         'max_kilobytes' => 2048,
+        'cooldown_seconds' => 45,
+        'min_per_guest_cap' => 20,
     ],
 
     'plans' => [

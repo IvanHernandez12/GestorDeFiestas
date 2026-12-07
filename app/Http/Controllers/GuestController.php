@@ -330,4 +330,51 @@ class GuestController extends Controller
 
         return response()->json(['guest' => $guest->load('category')]);
     }
+
+    /**
+     * Registra la asistencia de un invitado escaneando su código QR durante el día del evento.
+     *
+     * @return JsonResponse<array{guest: Guest, already_checked_in: bool}>
+     */
+    public function checkInByQr(Request $request, int $eventId, EventActivityLogger $logger): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        $event = $user->events()->findOrFail($eventId);
+        Gate::authorize('checkIn', $event);
+
+        $validated = $request->validate([
+            'qr_token' => ['required', 'uuid'],
+        ]);
+
+        $guest = $event->guests()
+            ->with(['category', 'table'])
+            ->whereRaw('lower(qr_token) = ?', [strtolower($validated['qr_token'])])
+            ->first();
+
+        if (! $guest instanceof Guest) {
+            return response()->json([
+                'message' => 'El código QR no corresponde a ningún invitado de este evento.',
+            ], 404);
+        }
+
+        if ($guest->invitation_status === Guest::STATUS_REJECTED) {
+            throw ValidationException::withMessages([
+                'qr_token' => "{$guest->name} rechazó la invitación y no puede acreditarse.",
+            ]);
+        }
+
+        $alreadyCheckedIn = $guest->attended_at !== null;
+
+        if (! $alreadyCheckedIn) {
+            $guest->update(['attended_at' => now()]);
+            $logger->log($event, 'attendance', "Asistencia registrada por QR: {$guest->name}", $user);
+        }
+
+        return response()->json([
+            'already_checked_in' => $alreadyCheckedIn,
+            'guest' => $guest->fresh()->load(['category', 'table']),
+        ]);
+    }
 }

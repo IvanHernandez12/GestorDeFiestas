@@ -121,11 +121,15 @@ class EventPolicy
     }
 
     /**
-     * Subir fotos.
+     * El administrador no sube fotos desde la web; solo invitados escaneados en el evento.
      */
     public function uploadPhotos(User $user, Event $event): Response
     {
-        return $this->decide($user, $event, 'uploadPhotos');
+        if ($event->user_id !== $user->id || ! $this->access->allows($event, 'view')) {
+            return Response::denyAsNotFound();
+        }
+
+        return Response::deny('El administrador no puede subir fotos; solo los invitados con asistencia registrada pueden hacerlo.');
     }
 
     /**

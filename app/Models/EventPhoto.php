@@ -32,4 +32,10 @@ class EventPhoto extends Model
     {
         return $this->belongsTo(Event::class);
     }
+
+    /** @return BelongsTo<Guest, $this> */
+    public function guest(): BelongsTo
+    {
+        return $this->belongsTo(Guest::class);
+    }
 }

@@ -23,6 +23,7 @@ use App\Models\GuestCategory;
 use App\Models\Venue;
 use App\Services\EventAccess;
 use App\Services\EventLifecycle;
+use App\Services\EventPhotoStore;
 use App\Services\PlanLimitService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,11 @@ class PublicGuestController extends Controller
     /**
      * Recibe las reglas de acceso y de ciclo de vida del evento.
      */
-    public function __construct(private EventAccess $access, private EventLifecycle $lifecycle) {}
+    public function __construct(
+        private EventAccess $access,
+        private EventLifecycle $lifecycle,
+        private EventPhotoStore $photoStore,
+    ) {}
 
     /**
      * Devuelve los datos del invitado, su evento y el salón mediante su token QR.
@@ -55,6 +60,8 @@ class PublicGuestController extends Controller
 
         $event = $guest->event;
         $hasLayout = $event->effectivePlan()->hasModule('layout');
+        $isCheckedIn = $guest->attended_at !== null;
+        $hasPhotosModule = $event->effectivePlan()->hasModule('photos');
 
         return response()->json([
             'guest' => [
@@ -65,6 +72,7 @@ class PublicGuestController extends Controller
                 'category_color' => $guest->category?->color,
                 'invitation_status' => $guest->invitation_status,
                 'invitation_status_label' => Guest::statusLabel($guest->invitation_status),
+                'checked_in' => $isCheckedIn,
             ],
             'reservation' => ! $hasLayout || $guest->table === null ? null : [
                 'table_number' => (int) $guest->table->table_number,
@@ -86,7 +94,10 @@ class PublicGuestController extends Controller
                 'rules' => $event->rules,
                 'phase' => $this->lifecycle->phaseFor($event)->value,
             ],
-            'can_upload_photos' => $this->access->allows($event, 'uploadPhotos'),
+            'checked_in' => $isCheckedIn,
+            'can_upload_photos' => $this->access->allows($event, 'uploadPhotos') && $isCheckedIn,
+            'can_view_photos' => $this->access->allows($event, 'viewPhotos') && $isCheckedIn,
+            'photo_quota' => $hasPhotosModule && $isCheckedIn ? $this->photoStore->quotaFor($event, $guest) : null,
             'venue' => $this->venuePayload($event->venue),
             'spaces' => ($hasLayout ? $event->eventSpaces : collect())->map(fn ($space): array => [
                 'id' => $space->id,
@@ -256,6 +267,7 @@ class PublicGuestController extends Controller
                 'category_color' => $guest->category?->color,
                 'invitation_status' => $guest->invitation_status,
                 'invitation_status_label' => Guest::statusLabel($guest->invitation_status),
+                'checked_in' => false,
             ],
             'reservation' => null,
             'event' => [
@@ -266,7 +278,10 @@ class PublicGuestController extends Controller
                 'rules' => $event->rules,
                 'phase' => $this->lifecycle->phaseFor($event)->value,
             ],
-            'can_upload_photos' => $this->access->allows($event, 'uploadPhotos'),
+            'checked_in' => false,
+            'can_upload_photos' => false,
+            'can_view_photos' => false,
+            'photo_quota' => null,
             'venue' => $this->venuePayload($event->venue),
             'spaces' => [],
         ], 201);
