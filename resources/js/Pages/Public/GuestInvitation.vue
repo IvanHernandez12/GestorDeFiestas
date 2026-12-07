@@ -29,6 +29,8 @@ const photoInput = ref(null);
 const isUploading = ref(false);
 const uploadedCount = ref(0);
 const uploadError = ref('');
+const albumPhotos = ref([]);
+const isLoadingAlbum = ref(false);
 const savingStatus = ref('');
 const responseError = ref('');
 
@@ -189,10 +191,27 @@ async function loadInvitation() {
         }
 
         invitation.value = responseData;
+
+        if (responseData.can_view_photos) {
+            await loadAlbum();
+        }
     } catch (error) {
         errorMessage.value = error.message || 'No fue posible cargar la invitación.';
     } finally {
         isLoading.value = false;
+    }
+}
+
+async function loadAlbum() {
+    isLoadingAlbum.value = true;
+
+    try {
+        const data = await requestApi(`/api/public/guest/${props.qrToken}/photos`);
+        albumPhotos.value = data.photos ?? [];
+    } catch {
+        albumPhotos.value = [];
+    } finally {
+        isLoadingAlbum.value = false;
     }
 }
 
@@ -206,7 +225,10 @@ async function uploadPhotos(event) {
         for (const file of files) {
             const body = new FormData();
             body.append('photo', file);
-            await requestApi(`/api/public/guest/${props.qrToken}/photos`, { method: 'POST', body });
+            const result = await requestApi(`/api/public/guest/${props.qrToken}/photos`, { method: 'POST', body });
+            if (result.quota) {
+                invitation.value.photo_quota = result.quota;
+            }
             uploadedCount.value++;
         }
     } catch (error) {
@@ -316,7 +338,12 @@ onMounted(loadInvitation);
 
                 <div v-if="invitation.can_upload_photos" class="rounded-xl border border-violet-200 bg-violet-50 p-5 text-center">
                     <h2 class="font-bold text-slate-950">Comparte tus fotos</h2>
-                    <p class="mt-1 text-sm text-slate-600">Súbelas al álbum del evento (JPG, PNG o WebP, máximo 2 MB cada una).</p>
+                    <p class="mt-1 text-sm text-slate-600">
+                        Súbelas al álbum del evento hoy hasta las 23:59 (JPG, PNG o WebP, máximo 2 MB).
+                        <span v-if="invitation.photo_quota" class="block font-semibold text-violet-700">
+                            Te quedan {{ invitation.photo_quota.guest_remaining }} de {{ invitation.photo_quota.guest_limit }} fotos · álbum {{ invitation.photo_quota.used_total }}/{{ invitation.photo_quota.limit_total }}.
+                        </span>
+                    </p>
                     <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" @change="uploadPhotos">
                     <button type="button" class="mt-3 inline-flex min-h-12 items-center gap-2 rounded-xl bg-violet-600 px-5 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60" :disabled="isUploading" @click="photoInput.click()">
                         <LoadingSpinner v-if="isUploading" :size="15" label="Subiendo fotos" /><AppIcon v-else name="camera" :size="16" />
@@ -325,6 +352,26 @@ onMounted(loadInvitation);
                     <p v-if="uploadedCount" class="mt-2 text-sm font-semibold text-emerald-700" role="status">{{ plural(uploadedCount, 'foto enviada', 'fotos enviadas') }}. ¡Gracias!</p>
                     <p v-if="uploadError" class="mt-2 text-sm font-semibold text-rose-700" role="alert">{{ uploadError }}</p>
                 </div>
+
+                <div v-else-if="eventDetails.phase === 'event_day' && !invitation.checked_in" class="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-600">
+                    Presenta este código QR en recepción al llegar. Al registrarse tu entrada se habilitará la cámara para compartir fotos hasta las 23:59.
+                </div>
+
+                <section v-if="invitation.can_view_photos" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-lg font-bold text-slate-950">Álbum del evento</h2>
+                        <span class="text-xs font-semibold text-slate-500">{{ albumPhotos.length }} fotos</span>
+                    </div>
+                    <p v-if="isLoadingAlbum" class="py-6 text-center text-sm text-slate-500">
+                        <LoadingSpinner :size="16" label="Cargando fotos" />
+                    </p>
+                    <div v-else-if="albumPhotos.length" class="grid gap-3 sm:grid-cols-2">
+                        <a v-for="photo in albumPhotos" :key="photo.id" :href="photo.url" target="_blank" rel="noopener" class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                            <img :src="photo.url" alt="Recuerdo del evento" loading="lazy" class="aspect-[4/3] w-full object-cover">
+                        </a>
+                    </div>
+                    <p v-else class="py-4 text-center text-sm text-slate-500">No se subieron fotografías en este evento.</p>
+                </section>
 
                 <div v-if="invitation.reservation" class="animate-pop-in flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
                     <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-emerald-600 shadow-sm">

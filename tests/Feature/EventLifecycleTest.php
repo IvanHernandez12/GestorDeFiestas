@@ -275,8 +275,10 @@ test('accepts guest photos on the event day for plans with an album', function (
     Storage::fake('local');
     $event = lifecycleEvent(User::factory()->create(), 'advanced', '2026-12-02');
     $guest = lifecycleGuest($event);
+    $guest->update(['attended_at' => now()]);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 
-    $this->post("/api/public/guest/{$guest->qr_token}/photos", ['photo' => UploadedFile::fake()->image('fiesta.jpg')])
+    $this->post("/api/public/guest/{$guest->qr_token}/photos", ['photo' => UploadedFile::fake()->createWithContent('fiesta.png', $png)])
         ->assertCreated();
 
     Storage::disk('local')->assertExists($event->photos()->firstOrFail()->getAttribute('path'));

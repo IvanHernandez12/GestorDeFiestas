@@ -124,8 +124,8 @@ class EventAccess
             'viewBudget' => ['budget', $current],
             'managePackages' => ['providers', $planning],
             'downloadReport' => ['reports', $current],
-            'viewPhotos' => ['photos', $visible],
-            'uploadPhotos' => ['photos', [EventPhase::EventDay, EventPhase::Summary]],
+            'viewPhotos' => ['photos', [EventPhase::Summary, EventPhase::Past]],
+            'uploadPhotos' => ['photos', [EventPhase::EventDay]],
             'useSeatingAssistant' => ['seating_assistant', $planning],
             'viewActivityLog' => ['activity_log', $current],
         ];

@@ -17,6 +17,7 @@ import StatusBadge from '../../Components/StatusBadge.vue';
 import TableCanvas from '../../Components/TableCanvas.vue';
 import EventActivityLog from '../../Components/EventActivityLog.vue';
 import EventAlbum from '../../Components/EventAlbum.vue';
+import QrCheckInScanner from '../../Components/QrCheckInScanner.vue';
 import GuestCategoryCard from '../../Components/GuestCategoryCard.vue';
 import EventPhaseBanner from '../../Components/EventPhaseBanner.vue';
 import EventSettingsForm from '../../Components/EventSettingsForm.vue';
@@ -62,6 +63,7 @@ const activeTab = ref(props.event.permissions.viewLayout ? 'Salón' : 'Invitados
 const showsAttendance = computed(() => ['event_day', 'summary', 'past'].includes(props.event.phase));
 const guestColumns = computed(() => 5 + (permissions.value.viewLayout ? 1 : 0) + (showsAttendance.value ? 1 : 0));
 const savingAttendanceId = ref(null);
+const showQrScanner = ref(false);
 const isAssigningSeats = ref(false);
 const editingGuestId = ref(null);
 const guestPendingDeletion = ref(null);
@@ -632,6 +634,14 @@ async function toggleAttendance(guest) {
     }
 }
 
+function onQrCheckedIn(checkedGuest) {
+    guests.value = guests.value.map((guest) => (
+        guest.id === checkedGuest.id
+            ? { ...guest, ...checkedGuest }
+            : guest
+    ));
+}
+
 async function assignSeatsAutomatically() {
     isAssigningSeats.value = true;
 
@@ -762,10 +772,24 @@ async function assignSeatsAutomatically() {
                     </section>
 
                     <section v-else-if="activeTab === 'Invitados'" id="event-tabpanel-0" class="animate-fade-in space-y-6" role="tabpanel" aria-label="Invitados" aria-labelledby="event-tab-0">
-                        <div>
-                            <h2 class="text-xl font-bold text-slate-950">Lista de invitados</h2>
-                            <p class="mt-1 text-sm text-slate-500">{{ permissions.manageGuests ? 'Agrega y organiza a las personas que asistirán.' : permissions.checkIn ? 'Registra quién va llegando al evento.' : 'Consulta quién confirmó y quién asistió.' }}</p>
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 class="text-xl font-bold text-slate-950">Lista de invitados</h2>
+                                <p class="mt-1 text-sm text-slate-500">{{ permissions.manageGuests ? 'Agrega y organiza a las personas que asistirán.' : permissions.checkIn ? 'Registra quién va llegando al evento con el escáner QR o de forma manual.' : 'Consulta quién confirmó y quién asistió.' }}</p>
+                            </div>
+                            <button
+                                v-if="permissions.checkIn"
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-bold transition"
+                                :class="showQrScanner ? 'border border-emerald-300 bg-emerald-50 text-emerald-800' : 'bg-emerald-600 text-white hover:bg-emerald-700'"
+                                :aria-expanded="showQrScanner"
+                                @click="showQrScanner = !showQrScanner"
+                            >
+                                <AppIcon name="qr-code" :size="16" />
+                                {{ showQrScanner ? 'Ocultar escáner QR' : 'Escanear QR' }}
+                            </button>
                         </div>
+                        <QrCheckInScanner v-if="permissions.checkIn && showQrScanner" :event-id="event.id" @checked-in="onQrCheckedIn" />
                         <div v-if="guestSuccess" class="animate-pop-in flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
                             <AppIcon name="check" :size="17" class="mt-0.5 shrink-0" />
                             {{ guestSuccess }}
@@ -972,7 +996,7 @@ async function assignSeatsAutomatically() {
                     </section>
 
                     <section v-else-if="activeTab === 'Evento'" id="event-tabpanel-4" class="animate-fade-in" role="tabpanel" aria-label="Álbum del evento" aria-labelledby="event-tab-4">
-                        <EventAlbum :event-id="event.id" :can-upload="permissions.uploadPhotos" />
+                        <EventAlbum :event-id="event.id" />
                     </section>
 
                     <section v-else id="event-tabpanel-5" class="animate-fade-in space-y-5" role="tabpanel" aria-label="Información del evento" aria-labelledby="event-tab-5">

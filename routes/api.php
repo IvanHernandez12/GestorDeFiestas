@@ -107,6 +107,10 @@ Route::patch('/events/{eventId}/guests/{guestId}/attendance', [GuestController::
     ->whereNumber(['eventId', 'guestId'])
     ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
     ->name('events.guests.attendance');
+Route::post('/events/{eventId}/check-in-qr', [GuestController::class, 'checkInByQr'])
+    ->whereNumber('eventId')
+    ->middleware(['auth:sanctum', 'role:organizer,superadmin'])
+    ->name('events.check-in-qr');
 Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function (): void {
     Route::post('/events/{eventId}/categories', [GuestCategoryController::class, 'store'])->whereNumber('eventId')->name('events.categories.store');
     Route::patch('/events/{eventId}/categories/{categoryId}', [GuestCategoryController::class, 'update'])->whereNumber(['eventId', 'categoryId'])->name('events.categories.update');
@@ -114,12 +118,21 @@ Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function
     Route::get('/events/{event}/activity', [EventInsightController::class, 'activity'])->whereNumber('event')->name('events.activity');
     Route::post('/events/{event}/seating-assistant', [EventInsightController::class, 'assignSeats'])->whereNumber('event')->name('events.seating-assistant');
     Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');
+    Route::get('/events/{event}/photos/{photo}', [EventPhotoController::class, 'show'])->whereNumber(['event', 'photo'])->name('events.photos.show');
     Route::post('/events/{event}/photos', [EventPhotoController::class, 'store'])->whereNumber('event')->name('events.photos.store');
 });
 Route::post('/public/guest/{qr_token}/photos', [EventPhotoController::class, 'storeFromGuest'])
     ->whereUuid('qr_token')
     ->middleware('throttle:20,1')
     ->name('public.guests.photos.store');
+Route::get('/public/guest/{qr_token}/photos', [EventPhotoController::class, 'guestIndex'])
+    ->whereUuid('qr_token')
+    ->middleware('throttle:30,1')
+    ->name('public.guests.photos.index');
+Route::get('/public/guest/{qr_token}/photos/{photo}', [EventPhotoController::class, 'guestShow'])
+    ->whereUuid('qr_token')
+    ->whereNumber('photo')
+    ->name('public.guests.photos.show');
 
 Route::get('/user', function (Request $request): JsonResponse {
     return response()->json($request->user());
