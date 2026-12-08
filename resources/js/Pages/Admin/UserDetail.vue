@@ -22,6 +22,7 @@ const props = defineProps({
     events: { type: Array, required: true },
     purchases: { type: Array, required: true },
     totals: { type: Object, required: true },
+    venues: { type: Array, default: () => [] },
 });
 
 const isEditing = ref(false);
@@ -62,7 +63,16 @@ const controlClass = 'min-h-11 rounded-xl border border-slate-200 px-3 text-sm o
                 <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700" @click="isEditing = true"><AppIcon name="edit" :size="15" />Editar cuenta</button>
             </header>
 
-            <AccountEditor v-if="isEditing" :editor="{ mode: 'edit', user: account }" @close="isEditing = false" />
+            <AccountEditor v-if="isEditing" :editor="{ mode: 'edit', user: account }" :venues="venues" @close="isEditing = false" />
+
+            <section v-if="account.venue" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="venue-title">
+                <h2 id="venue-title" class="text-lg font-bold text-slate-950">Salón administrado</h2>
+                <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                    <div><dt class="text-xs text-slate-500">Salón</dt><dd class="font-semibold text-slate-900">{{ account.venue.name }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Capacidad</dt><dd class="font-semibold text-slate-900">{{ plural(account.venue.capacity, 'persona') }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Dirección</dt><dd class="font-semibold text-slate-900">{{ account.venue.address }}</dd></div>
+                </dl>
+            </section>
 
             <section v-if="account.provider" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="provider-title">
                 <h2 id="provider-title" class="text-lg font-bold text-slate-950">Ficha de proveedor</h2>

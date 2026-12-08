@@ -72,7 +72,12 @@ const icons = {
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     calendar_check: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 9h18m-12 6 2 2 4-4"/>',
     'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
-    'building': '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a2 2 0 0 1 2 2v10M8 7h4M8 11h4M8 15h4M3 21h18"/>',
+    building: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a2 2 0 0 1 2 2v10M8 7h4M8 11h4M8 15h4M3 21h18"/>',
+    utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+    cake: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8M2 21h20M4 16c1.5 0 2 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1M8 11V8m4 3V8m4 3V8M8 5h.01M12 5h.01M16 5h.01"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    flower: '<circle cx="12" cy="10" r="2.5"/><path d="M12 4a2.8 2.8 0 0 1 2.4 4.2A2.8 2.8 0 0 1 18 10a2.8 2.8 0 0 1-2.4 2.8A2.8 2.8 0 0 1 12 16a2.8 2.8 0 0 1-3.6-3.2A2.8 2.8 0 0 1 6 10a2.8 2.8 0 0 1 3.6-1.8A2.8 2.8 0 0 1 12 4ZM12 16v5m0-3c2 0 3.5-1 4-2.5"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
 };
 
 const content = computed(() => icons[props.name] ?? icons.info);

@@ -121,7 +121,7 @@ return [
                     'heading' => '3. Eventos y planes',
                     'items' => [
                         'Cada plan define cuántos eventos puedes tener a la vez, cuántos invitados admite cada uno y sus módulos.',
-                        'La fecha se elige entre 15 días y 6 meses adelante, se confirma al crear el evento y no puede cambiarse.',
+                        'La fecha se elige desde el fin de semana de la semana en curso (o desde el lunes siguiente si se crea en fin de semana) y hasta 6 meses adelante, se confirma al crear el evento y no puede cambiarse.',
                         'El organizador no puede eliminar eventos. Soporte puede cancelarlos a solicitud.',
                         'La cobertura de un plan pagado dura mientras esté en curso el evento desde el que se pagó.',
                         'Ampliar un plan cuesta la diferencia de precio y conserva los datos capturados.',

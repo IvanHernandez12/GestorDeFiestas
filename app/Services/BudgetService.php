@@ -17,6 +17,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Models\Package;
 use App\Models\Provider;
+use App\Models\ProviderService;
 use Illuminate\Database\Eloquent\Collection;
 
 class BudgetService
@@ -48,11 +49,15 @@ class BudgetService
         return Provider::query()
             ->available()
             ->whereNotNull('price')
+            ->with(['services' => fn ($query) => $query->where('is_active', true)->orderBy('price')])
             ->orderBy('category')
             ->orderBy('price')
-            ->get(['id', 'name', 'category', 'price', 'capacity', 'contact_info', 'description'])
+            ->get(['id', 'name', 'category', 'price', 'capacity', 'contact_info', 'description', 'image_path', 'updated_at'])
             ->each(function (Provider $provider) use ($factor): void {
                 $provider->price = round((float) $provider->price * $factor, 2);
+                $provider->services->each(function (ProviderService $service) use ($factor): void {
+                    $service->price = round((float) $service->price * $factor, 2);
+                });
             });
     }
 

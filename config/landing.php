@@ -59,7 +59,7 @@ return [
     'help' => [
         [
             'title' => 'Crear tu primer evento',
-            'steps' => ['Crea tu cuenta e inicia sesión.', 'Elige «Crear evento» y escribe nombre, categoría y cantidad de invitados.', 'Elige la fecha: entre 15 días y 6 meses a partir de hoy.', 'Confirma la fecha. Después no se puede cambiar ni se puede eliminar el evento.'],
+            'steps' => ['Crea tu cuenta e inicia sesión.', 'Elige «Crear evento» y escribe nombre, categoría y cantidad de invitados.', 'Elige la fecha: desde el fin de semana actual (o desde el lunes siguiente si es fin de semana) hasta 6 meses adelante.', 'Confirma la fecha. Después no se puede cambiar ni se puede eliminar el evento.'],
         ],
         [
             'title' => 'Invitar y recibir confirmaciones',

@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\BudgetService;
 use App\Services\EventActivityLogger;
 use App\Services\PlanUpgradeService;
+use App\Services\ProviderBookingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -94,8 +95,13 @@ class PaymentSimulationController extends Controller
     /**
      * Confirma la compra de prueba y actualiza el recurso correspondiente.
      */
-    public function confirm(Request $request, PlanUpgradeService $upgrades, EventActivityLogger $logger, BudgetService $budget): RedirectResponse
-    {
+    public function confirm(
+        Request $request,
+        PlanUpgradeService $upgrades,
+        EventActivityLogger $logger,
+        BudgetService $budget,
+        ProviderBookingService $bookings,
+    ): RedirectResponse {
         abort_unless(config('services.payments.simulation'), 404);
 
         $validated = $request->validate([
@@ -128,7 +134,7 @@ class PaymentSimulationController extends Controller
             return to_route('web.events.show', ['eventId' => $event->id])->with('status', "Plan {$plan->name} activo: hasta {$plan->maxEvents()} eventos a la vez y {$plan->max_guests} invitados por evento. Ajusta el total en Info → Editar evento.");
         }
 
-        $eventId = DB::transaction(function () use ($validated, $user, $logger, $budget): int {
+        $eventId = DB::transaction(function () use ($validated, $user, $logger, $budget, $bookings): int {
             $purchase = Package::query()
                 ->whereKey($validated['id'])
                 ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
@@ -142,6 +148,12 @@ class PaymentSimulationController extends Controller
                 ]);
             }
 
+            $linkedBooking = $purchase->event->providerBookings()->where('package_id', $purchase->id)->first();
+
+            if ($linkedBooking !== null) {
+                $bookings->assertCanPay($linkedBooking);
+            }
+
             $event = Event::query()->whereKey($purchase->event_id)->lockForUpdate()->firstOrFail();
 
             // Dos pagos iniciados antes de cobrar el primero no deben exceder el presupuesto.
@@ -153,6 +165,7 @@ class PaymentSimulationController extends Controller
             }
 
             $purchase->update(['is_paid' => true]);
+            $bookings->markPackageBookingsPaid($purchase);
             $logger->log($purchase->event, 'package_paid', "Pago de prueba confirmado del paquete {$purchase->name}.", $user);
 
             return $event->id;

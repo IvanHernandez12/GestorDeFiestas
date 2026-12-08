@@ -14,8 +14,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EventProviderBooking;
 use App\Models\User;
 use App\Services\BudgetService;
+use App\Services\ProviderBookingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,7 +27,7 @@ class EventPackageController extends Controller
     /**
      * Devuelve los paquetes del tipo de evento que caben en el presupuesto disponible.
      */
-    public function index(Request $request, int $eventId, BudgetService $budgetService): JsonResponse
+    public function index(Request $request, int $eventId, BudgetService $budgetService, ProviderBookingService $bookings): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -38,6 +40,10 @@ class EventPackageController extends Controller
             'available_budget' => $availableBudget,
             'packages' => $budgetService->suggestPackage($event),
             'providers' => $budgetService->availableProviders($event),
+            'bookings' => $event->providerBookings()
+                ->with(['provider.services', 'items', 'event.venue', 'event.user'])
+                ->get()
+                ->map(fn (EventProviderBooking $booking): array => $bookings->serializeBooking($booking, 'organizer')),
         ]);
     }
 }

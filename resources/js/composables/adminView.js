@@ -7,7 +7,12 @@
  * @descripción Textos y regreso a la lista compartidos por las vistas del superadministrador.
  */
 
-export const roleLabels = { organizer: 'Organizador', provider: 'Proveedor', superadmin: 'Superadministrador' };
+export const roleLabels = {
+    organizer: 'Organizador',
+    provider: 'Proveedor',
+    venue_owner: 'Dueño de salón',
+    superadmin: 'Superadministrador',
+};
 
 /** Color de la etiqueta según la etapa del evento. */
 export const phaseBadges = { planning: 'planning', event_day: 'today', summary: 'completed', past: 'archived', expired: 'archived' };

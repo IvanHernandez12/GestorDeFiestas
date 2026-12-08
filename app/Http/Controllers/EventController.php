@@ -80,6 +80,7 @@ class EventController extends Controller
                 'after_or_equal:'.$lifecycle->earliestEventDate()->toDateString(),
                 'before_or_equal:'.$lifecycle->latestEventDate()->toDateString(),
             ],
+            'event_time' => ['nullable', 'date_format:H:i'],
             'date_confirmed' => ['accepted'],
             'guest_count' => ['required', 'integer', 'min:1', 'max:100000'],
             'total_budget' => ['nullable', 'numeric', 'min:5000', 'max:100000000'],
@@ -91,7 +92,7 @@ class EventController extends Controller
             'guest_categories.*.priority' => ['sometimes', 'integer', 'min:1', 'max:255', 'distinct'],
             'guest_categories.*.color' => ['sometimes', 'nullable', 'string', Rule::in($allowedColors)],
         ], [
-            'event_date.after_or_equal' => 'La fecha debe ser al menos '.config('business.min_days_ahead').' días después de hoy',
+            'event_date.after_or_equal' => 'La fecha del evento debe ser a partir del '.$lifecycle->earliestEventDate()->format('d/m/Y').'.',
             'event_date.before_or_equal' => 'La fecha no puede superar los '.config('business.max_months_ahead').' meses a partir de hoy.',
             'date_confirmed.accepted' => 'Confirma la fecha del evento: no podrá modificarse después.',
             'guest_categories.max' => 'Solo puedes crear un máximo de 5 categorías.',
@@ -167,6 +168,7 @@ class EventController extends Controller
         $guestCategories = $validated['guest_categories'] ?? [];
         unset($validated['guest_categories'], $validated['date_confirmed']);
         $validated['total_budget'] ??= 0;
+        $validated['event_time'] ??= '18:00';
 
         $event = DB::transaction(function () use ($user, $validated, $guestCategories, $allowedColors, $tableDistributionService, $planLimitService, $logger): Event {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();

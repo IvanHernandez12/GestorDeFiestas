@@ -18,6 +18,7 @@ use App\Enums\EventPhase;
 use App\Models\Event;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 
 class EventLifecycle
@@ -31,11 +32,16 @@ class EventLifecycle
     }
 
     /**
-     * Primera fecha que puede elegirse para un evento.
+     * Primera fecha que puede elegirse para un evento:
+     * sábado de la semana en curso si hoy es lunes–viernes, o lunes siguiente si hoy es fin de semana.
      */
     public function earliestEventDate(): CarbonImmutable
     {
-        return $this->today()->addDays((int) config('business.min_days_ahead'));
+        $today = $this->today();
+
+        return $today->isWeekend()
+            ? $today->next(CarbonInterface::MONDAY)
+            : $today->next(CarbonInterface::SATURDAY);
     }
 
     /**

@@ -15,6 +15,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Venue extends Model
@@ -22,7 +23,13 @@ class Venue extends Model
     public $timestamps = false;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'address', 'lat', 'lng', 'capacity', 'min_price', 'max_price', 'contact_info', 'google_maps_url'];
+    protected $fillable = ['user_id', 'name', 'address', 'lat', 'lng', 'capacity', 'layout_preset', 'min_price', 'max_price', 'contact_info', 'google_maps_url'];
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 
     /** @return HasMany<Event, $this> */
     public function events(): HasMany

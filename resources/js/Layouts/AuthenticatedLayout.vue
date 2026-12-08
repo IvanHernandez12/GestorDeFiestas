@@ -27,13 +27,36 @@ const routeAnnouncement = ref('');
 const userMenuRef = ref(null);
 const canCreateEvent = computed(() => page.props.eventQuota?.canCreate ?? true);
 const isProvider = computed(() => user.value?.role === 'provider');
-const homeHref = computed(() => (isProvider.value ? '/provider/profile' : '/events'));
+const isVenueOwner = computed(() => user.value?.role === 'venue_owner');
+const showsOrganizerNav = computed(() => !isProvider.value && !isVenueOwner.value);
+const homeHref = computed(() => {
+    if (isProvider.value) {
+        return '/provider/profile';
+    }
+
+    if (isVenueOwner.value) {
+        return '/venue/events';
+    }
+
+    return '/events';
+});
 const roleLinks = computed(() => {
     if (user.value?.role === 'superadmin') {
         return [{ href: '/admin/users', label: 'Usuarios', icon: 'users' }, { href: '/admin/messages', label: 'Mensajes', icon: 'mail', menuOnly: true }];
     }
 
-    return isProvider.value ? [{ href: '/provider/profile', label: 'Mi ficha', icon: 'building' }] : [];
+    if (isProvider.value) {
+        return [
+            { href: '/provider/bookings', label: 'Próximos eventos', icon: 'calendar' },
+            { href: '/provider/profile', label: 'Mis servicios y precios', icon: 'building' },
+        ];
+    }
+
+    if (isVenueOwner.value) {
+        return [{ href: '/venue/events', label: 'Eventos en mi salón', icon: 'building' }];
+    }
+
+    return [];
 });
 // Confirmaciones que el servidor deja en sesión, por ejemplo al terminar un pago.
 watch(() => page.props.flash?.status, (status) => status && notify.success('Listo', status, 9000), { immediate: true });
@@ -108,6 +131,10 @@ function isActive(path) {
         return currentPath.value.startsWith('/admin/users');
     }
 
+    if (path === '/venue/events') {
+        return currentPath.value.startsWith('/venue/events');
+    }
+
     return currentPath.value === path;
 }
 
@@ -135,7 +162,7 @@ function logOut() {
 
                 <nav class="hidden items-center gap-1 rounded-2xl border border-slate-200/70 bg-white/70 p-1 shadow-sm shadow-slate-900/[0.03] sm:flex" aria-label="Navegación principal">
                     <Link
-                        v-if="!isProvider"
+                        v-if="showsOrganizerNav"
                         href="/events"
                         class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
                         :class="isActive('/events') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
@@ -145,7 +172,7 @@ function logOut() {
                         Mis eventos
                     </Link>
                     <Link
-                        v-if="canCreateEvent && !isProvider"
+                        v-if="canCreateEvent && showsOrganizerNav"
                         href="/events/create"
                         class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
                         :class="isActive('/events/create') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
@@ -166,7 +193,7 @@ function logOut() {
                         {{ item.label }}
                     </Link>
                     <Link
-                        v-if="!isProvider"
+                        v-if="showsOrganizerNav"
                         href="/plans"
                         class="group inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors duration-200 active:scale-[.98]"
                         :class="isActive('/plans') ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'"
@@ -216,11 +243,11 @@ function logOut() {
                                     <AppIcon :name="item.icon" :size="16" />
                                     {{ item.label }}
                                 </Link>
-                                <Link v-if="!isProvider" href="/events" class="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-950" @click="closeMenus">
+                                <Link v-if="showsOrganizerNav" href="/events" class="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-950" @click="closeMenus">
                                     <AppIcon name="calendar" :size="16" />
                                     Mis eventos
                                 </Link>
-                                <Link v-if="!isProvider" href="/plans" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-950" @click="closeMenus">
+                                <Link v-if="showsOrganizerNav" href="/plans" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-950" @click="closeMenus">
                                     <AppIcon name="sparkles" :size="16" />
                                     Planes
                                 </Link>
@@ -246,15 +273,15 @@ function logOut() {
                             <AppIcon :name="item.icon" :size="18" />
                             {{ item.label }}
                         </Link>
-                        <Link v-if="!isProvider" href="/events" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 0ms" :class="isActive('/events') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events') ? 'page' : undefined" @click="closeMenus">
+                        <Link v-if="showsOrganizerNav" href="/events" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 0ms" :class="isActive('/events') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events') ? 'page' : undefined" @click="closeMenus">
                             <AppIcon name="calendar" :size="18" />
                             Mis eventos
                         </Link>
-                        <Link v-if="canCreateEvent && !isProvider" href="/events/create" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 45ms" :class="isActive('/events/create') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events/create') ? 'page' : undefined" @click="closeMenus">
+                        <Link v-if="canCreateEvent && showsOrganizerNav" href="/events/create" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 45ms" :class="isActive('/events/create') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/events/create') ? 'page' : undefined" @click="closeMenus">
                             <AppIcon name="plus" :size="18" />
                             Crear evento
                         </Link>
-                        <Link v-if="!isProvider" href="/plans" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 90ms" :class="isActive('/plans') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/plans') ? 'page' : undefined" @click="closeMenus">
+                        <Link v-if="showsOrganizerNav" href="/plans" class="mobile-nav-item flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-semibold transition active:scale-[.99]" style="animation-delay: 90ms" :class="isActive('/plans') ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'" :aria-current="isActive('/plans') ? 'page' : undefined" @click="closeMenus">
                             <AppIcon name="sparkles" :size="18" />
                             Planes
                         </Link>

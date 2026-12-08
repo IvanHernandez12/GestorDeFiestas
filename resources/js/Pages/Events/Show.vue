@@ -22,6 +22,7 @@ import GuestCategoryCard from '../../Components/GuestCategoryCard.vue';
 import EventPhaseBanner from '../../Components/EventPhaseBanner.vue';
 import EventSettingsForm from '../../Components/EventSettingsForm.vue';
 import ConfirmDialog from '../../Components/ConfirmDialog.vue';
+import OrganizerBookingsPanel from '../../Components/OrganizerBookingsPanel.vue';
 import { requestApi } from '../../composables/useApi';
 import { notify } from '../../composables/useToast';
 import { plural, searchable } from '../../composables/text';
@@ -31,11 +32,33 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    venues: {
+        type: Array,
+        default: () => [],
+    },
+    providerBookings: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const page = usePage();
+const editableEvent = ref({ ...props.event });
 const editableTables = ref([...(props.event.tables ?? [])]);
 const editableSpaces = ref([...(props.event.event_spaces ?? props.event.eventSpaces ?? [])]);
+
+watch(
+    () => props.event,
+    (event) => {
+        editableEvent.value = { ...event };
+    },
+    { deep: true },
+);
+
+function handleEventUpdated(patch) {
+    editableEvent.value = { ...editableEvent.value, ...patch };
+    router.reload({ only: ['event'] });
+}
 
 watch(
     () => props.event.tables,
@@ -702,15 +725,15 @@ async function assignSeatsAutomatically() {
                     <span class="grid size-9 place-items-center rounded-lg bg-blue-50 text-blue-600">
                         <AppIcon name="calendar" :size="17" />
                     </span>
-                    <p class="mt-3 text-sm font-medium text-slate-500">Fecha</p>
-                    <p class="mt-1 text-lg font-bold text-slate-900">{{ formatDate(event.event_date) }}</p>
+                    <p class="mt-3 text-sm font-medium text-slate-500">Fecha y hora</p>
+                    <p class="mt-1 text-lg font-bold text-slate-900">{{ formatDate(event.event_date) }} · {{ editableEvent.event_time || '18:00' }}</p>
                 </article>
                 <article class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
                     <span class="grid size-9 place-items-center rounded-lg bg-violet-50 text-violet-600">
                         <AppIcon name="map-pin" :size="17" />
                     </span>
                     <p class="mt-3 text-sm font-medium text-slate-500">Ubicación</p>
-                    <p class="mt-1 truncate text-lg font-bold text-slate-900">{{ event.venue?.name ?? 'Salón por definir' }}</p>
+                    <p class="mt-1 truncate text-lg font-bold text-slate-900">{{ editableEvent.venue?.name ?? (editableEvent.custom_width_m && editableEvent.custom_height_m ? `Espacio propio (${editableEvent.custom_width_m} × ${editableEvent.custom_height_m} m)` : 'Salón por definir') }}</p>
                 </article>
                 <article class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
                     <span class="grid size-9 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
@@ -758,7 +781,8 @@ async function assignSeatsAutomatically() {
                         </div>
                         <TableCanvas
                             :key="event.id"
-                            :event="event"
+                            :event="editableEvent"
+                            :venues="venues"
                             :tables="editableTables"
                             :spaces="editableSpaces"
                             :guests="guests"
@@ -766,6 +790,7 @@ async function assignSeatsAutomatically() {
                             @close="activeTab = 'Info'"
                             @tables-change="editableTables = $event"
                             @spaces-change="editableSpaces = $event"
+                            @event-updated="handleEventUpdated"
                             @guest-seats="updateGuestSeats"
                             @guests-refresh="loadGuests"
                         />
@@ -975,13 +1000,20 @@ async function assignSeatsAutomatically() {
                     </section>
 
                     <section v-else-if="activeTab === 'Seguimiento'" id="event-tabpanel-3" class="animate-fade-in space-y-5" role="tabpanel" aria-label="Seguimiento de proveedores" aria-labelledby="event-tab-3">
-                        <div>
-                            <h2 class="text-xl font-bold text-slate-950">Seguimiento de proveedores</h2>
-                            <p class="mt-1 text-sm text-slate-500">Consulta fechas de entrega y datos de contacto.</p>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h2 class="text-xl font-bold text-slate-950">Seguimiento de proveedores</h2>
+                                <p class="mt-1 text-sm text-slate-500">Chatea con cada proveedor, acuerden la fecha de entrega y realiza el pago previo para activar su QR.</p>
+                            </div>
+                            <Link v-if="permissions.managePackages" :href="`/events/${event.id}/packages`" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700"><AppIcon name="plus" :size="15" /> Solicitar paquetes o servicios</Link>
                         </div>
-                        <Link v-if="permissions.managePackages" :href="`/events/${event.id}/packages`" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700"><AppIcon name="plus" :size="15" /> Elegir paquetes</Link>
-                        <p v-if="!providerList.length" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Todavía no hay proveedores contratados.</p>
-                        <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        <OrganizerBookingsPanel
+                            :event-id="event.id"
+                            :initial-bookings="providerBookings"
+                            :can-manage="Boolean(permissions.managePackages)"
+                        />
+                        <p v-if="!providerBookings.length && !providerList.length" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">Todavía no has solicitado proveedores para este evento.</p>
+                        <div v-if="!providerBookings.length && providerList.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                             <article v-for="provider in providerList" :key="provider.id" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                                 <div class="flex items-start justify-between gap-3">
                                     <div><p class="text-xs font-bold uppercase tracking-wide text-blue-600">{{ provider.category }}</p><h3 class="mt-1 font-bold text-slate-900">{{ provider.name }}</h3></div>
@@ -1003,12 +1035,12 @@ async function assignSeatsAutomatically() {
                         <div><h2 class="text-xl font-bold text-slate-950">Información del evento</h2><p class="mt-1 text-sm text-slate-500">Detalles y preferencias de organización.</p></div>
                         <dl class="grid gap-4 sm:grid-cols-2">
                             <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Categoría</dt><dd class="mt-1 font-semibold text-slate-900">{{ event.category }}</dd></div>
-                            <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Salón</dt><dd class="mt-1 font-semibold text-slate-900">{{ event.venue?.name ?? 'Por seleccionar' }}</dd></div>
-                            <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Dirección</dt><dd class="mt-1 font-semibold text-slate-900">{{ event.venue?.address ?? 'Pendiente' }}</dd></div>
+                            <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Salón</dt><dd class="mt-1 font-semibold text-slate-900">{{ editableEvent.venue?.name ?? (editableEvent.custom_width_m && editableEvent.custom_height_m ? `Espacio propio (${editableEvent.custom_width_m} × ${editableEvent.custom_height_m} m)` : 'Por seleccionar') }}</dd></div>
+                            <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Dirección</dt><dd class="mt-1 font-semibold text-slate-900">{{ editableEvent.venue?.address ?? (editableEvent.custom_width_m ? 'Espacio propio del organizador' : 'Pendiente') }}</dd></div>
                             <div class="rounded-xl bg-slate-50 p-4"><dt class="text-sm text-slate-500">Identificador público</dt><dd class="mt-1 break-all font-semibold text-slate-900">{{ event.public_uuid }}</dd></div>
                         </dl>
                         <div class="rounded-xl border border-slate-200 p-4"><h3 class="text-sm font-semibold text-slate-700">Reglamento</h3><p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-500">{{ event.rules || 'No se ha agregado un reglamento.' }}</p></div>
-                        <EventSettingsForm v-if="permissions.update" :key="event.updated_at" :event="event" />
+                        <EventSettingsForm v-if="permissions.update" :key="editableEvent.updated_at" :event="editableEvent" />
                         <EventActivityLog v-if="permissions.viewActivityLog" :event-id="event.id" />
                     </section>
                 </div>

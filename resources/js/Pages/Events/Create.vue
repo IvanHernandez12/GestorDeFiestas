@@ -51,6 +51,7 @@ const form = reactive({
     name: '',
     category: '',
     event_date: '',
+    event_time: '18:00',
     guest_count: '',
     rules: '',
     venue_id: '',
@@ -136,6 +137,10 @@ const completionItems = computed(() => [
     { label: 'Distribución de invitados', done: areCategoriesValid.value },
 ]);
 const completionPercent = computed(() => Math.round((completionItems.value.filter((item) => item.done).length / completionItems.value.length) * 100));
+const formattedMinEventDate = computed(() =>
+    new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+        .format(new Date(`${props.minEventDate}T12:00:00`)),
+);
 function nextCategoryDefaultName() {
     const usedNames = new Set(
         guestCategories.value.map((category) => category.name.trim().toLowerCase()),
@@ -403,6 +408,7 @@ async function createEvent() {
                 name: form.name.trim(),
                 category: form.category,
                 event_date: form.event_date,
+                event_time: form.event_time || '18:00',
                 date_confirmed: true,
                 guest_count: Number(form.guest_count),
                 rules: form.rules.trim() || null,
@@ -548,7 +554,7 @@ function clearVenue() {
                             <p v-if="errors.name" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.name[0] }}</p>
                         </div>
 
-                        <div class="grid gap-5 sm:grid-cols-2">
+                        <div class="grid gap-5 sm:grid-cols-3">
                             <div>
                                 <label for="event-category" class="mb-2 block text-sm font-semibold text-slate-700">Categoría</label>
                                 <select id="event-category" v-model="form.category" required class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
@@ -566,7 +572,13 @@ function clearVenue() {
                                 <label for="event-date" class="mb-2 block text-sm font-semibold text-slate-700">Fecha</label>
                                 <input id="event-date" v-model="form.event_date" type="date" :min="minEventDate" :max="maxEventDate" required class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
                                 <p v-if="errors.event_date" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.event_date[0] }}</p>
-                                <p v-else class="mt-1.5 text-xs text-slate-500">Máximo 6 meses adelante. No podrá cambiarse después.</p>
+                                <p v-else class="mt-1.5 text-xs text-slate-500">Disponible desde el {{ formattedMinEventDate }} (máx. 6 meses adelante). No podrá cambiarse después.</p>
+                            </div>
+                            <div>
+                                <label for="event-time" class="mb-2 block text-sm font-semibold text-slate-700">Hora del evento</label>
+                                <input id="event-time" v-model="form.event_time" type="time" required class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                                <p v-if="errors.event_time" class="mt-1.5 text-xs font-medium text-rose-600">{{ errors.event_time[0] }}</p>
+                                <p v-else class="mt-1.5 text-xs text-slate-500">Se mostrará al salón y proveedores.</p>
                             </div>
                         </div>
 

@@ -20,6 +20,7 @@ const props = defineProps({
 
 const form = reactive({
     name: props.event.name,
+    event_time: props.event.event_time ?? '18:00',
     guest_count: props.event.guest_count,
     total_budget: Number(props.event.total_budget) || '',
     venue_id: props.event.venue_id ?? '',
@@ -37,6 +38,7 @@ async function save() {
     isSaving.value = true;
     const body = {
         name: form.name,
+        event_time: form.event_time || '18:00',
         guest_count: Number(form.guest_count),
         venue_id: form.venue_id || null,
         rules: form.rules || null,
@@ -77,6 +79,7 @@ const field = 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py
         <p v-if="error" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{{ error }}</p>
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="text-sm font-semibold text-slate-700">Nombre<input v-model="form.name" required maxlength="255" :class="field"></label>
+            <label class="text-sm font-semibold text-slate-700">Hora del evento<input v-model="form.event_time" type="time" required :class="field"></label>
             <label class="text-sm font-semibold text-slate-700">Invitados (máximo {{ maxGuests }})<input v-model="form.guest_count" type="number" required min="1" :max="maxGuests" :class="field"></label>
             <label class="text-sm font-semibold text-slate-700">Salón
                 <select v-model="form.venue_id" :class="field">

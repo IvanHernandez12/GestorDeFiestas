@@ -17,6 +17,7 @@ namespace Database\Seeders;
 use App\Enums\UserRole;
 use App\Models\ContactMessage;
 use App\Models\Event;
+use App\Models\EventProviderBooking;
 use App\Models\Guest;
 use App\Models\GuestCategory;
 use App\Models\Plan;
@@ -101,6 +102,8 @@ class DemoSeeder extends Seeder
 
             $this->otherOrganizers($lifecycle, $distribution, $password);
             $this->providerAccounts($password);
+            $this->venueOwnerAccounts($password);
+            $this->demoProviderBookings($organizer, $lifecycle);
             $this->contactMessages();
         });
 
@@ -117,7 +120,12 @@ class DemoSeeder extends Seeder
 
         Event::query()->whereIn('user_id', (clone $users)->select('id'))->pluck('id')
             ->each(fn (int $id) => Storage::disk('local')->deleteDirectory("event-photos/{$id}"));
-        Provider::query()->whereIn('user_id', (clone $users)->select('id'))->delete();
+        Venue::query()->whereIn('user_id', (clone $users)->select('id'))->update(['user_id' => null]);
+
+        $providerIds = Provider::query()->whereIn('user_id', (clone $users)->select('id'))->pluck('id');
+        $providerIds->each(fn (int $id) => Storage::disk('local')->deleteDirectory("provider-images/{$id}"));
+        Provider::query()->whereIn('id', $providerIds)->delete();
+
         $users->get()->each->delete();
         ContactMessage::query()->where('email', 'like', '%'.self::DOMAIN)->delete();
     }
@@ -277,32 +285,90 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Genera imágenes de color para el álbum. Sin la extensión GD el álbum queda vacío.
+     * Genera imágenes PNG válidas de demostración y las vincula a invitados asistentes.
      */
     private function photos(Event $event, int $total): void
     {
-        if (! extension_loaded('gd')) {
-            return;
-        }
+        $attendedGuests = $event->guests()->whereNotNull('attended_at')->pluck('id')->all();
 
         for ($index = 1; $index <= $total; $index++) {
-            $image = imagecreatetruecolor(960, 640);
-            imagefill($image, 0, 0, imagecolorallocate($image, mt_rand(20, 90), mt_rand(40, 120), mt_rand(110, 220)));
-
-            for ($circle = 0; $circle < 14; $circle++) {
-                $color = imagecolorallocatealpha($image, mt_rand(120, 255), mt_rand(120, 255), mt_rand(150, 255), mt_rand(60, 100));
-                $size = mt_rand(60, 340);
-                imagefilledellipse($image, mt_rand(0, 960), mt_rand(0, 640), $size, $size, $color);
-            }
-
-            imagestring($image, 5, 24, 600, "Foto de demostracion {$index}", imagecolorallocate($image, 255, 255, 255));
-            ob_start();
-            imagejpeg($image, null, 80);
-            $contents = (string) ob_get_clean();
-            $path = "event-photos/{$event->id}/demo-{$index}.jpg";
+            [$contents, $ext] = $this->generatedImage($index);
+            $path = "event-photos/{$event->id}/demo-{$index}.{$ext}";
             Storage::disk('local')->put($path, $contents);
-            $event->photos()->create(['path' => $path, 'original_name' => "demo-{$index}.jpg", 'size' => strlen($contents)]);
+            $guestId = $attendedGuests !== [] ? $attendedGuests[($index - 1) % count($attendedGuests)] : null;
+            $event->photos()->create([
+                'guest_id' => $guestId,
+                'path' => $path,
+                'original_name' => "demo-{$index}.{$ext}",
+                'size' => strlen($contents),
+            ]);
         }
+    }
+
+    /**
+     * Genera una imagen binaria (JPEG con GD o PNG puro como respaldo).
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function generatedImage(int $index): array
+    {
+        if (extension_loaded('gd')) {
+            return [$this->gdJpegBytes($index), 'jpg'];
+        }
+
+        return [$this->purePngBytes($index), 'png'];
+    }
+
+    private function gdJpegBytes(int $index): string
+    {
+        $image = imagecreatetruecolor(960, 640);
+        imagefill($image, 0, 0, imagecolorallocate($image, mt_rand(20, 90), mt_rand(40, 120), mt_rand(110, 220)));
+
+        for ($circle = 0; $circle < 14; $circle++) {
+            $color = imagecolorallocatealpha($image, mt_rand(120, 255), mt_rand(120, 255), mt_rand(150, 255), mt_rand(60, 100));
+            $size = mt_rand(60, 340);
+            imagefilledellipse($image, mt_rand(0, 960), mt_rand(0, 640), $size, $size, $color);
+        }
+
+        imagestring($image, 5, 24, 600, "Foto de demostracion {$index}", imagecolorallocate($image, 255, 255, 255));
+        ob_start();
+        imagejpeg($image, null, 80);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Construye un PNG válido en color sin depender de la extensión GD.
+     */
+    private function purePngBytes(int $index): string
+    {
+        $width = 240;
+        $height = 160;
+        $rBase = ($index * 53) % 180 + 40;
+        $gBase = ($index * 97) % 180 + 40;
+        $bBase = ($index * 151) % 160 + 60;
+        $raw = '';
+
+        for ($y = 0; $y < $height; $y++) {
+            $raw .= "\x00";
+
+            for ($x = 0; $x < $width; $x++) {
+                $accent = (($x - 120) * ($x - 120) + ($y - 80) * ($y - 80)) < 1600;
+                $r = $accent ? 250 : min(255, $rBase + (int) ($x / 4));
+                $g = $accent ? 204 : min(255, $gBase + (int) ($y / 3));
+                $b = $accent ? 21 : $bBase;
+                $raw .= chr($r).chr($g).chr($b);
+            }
+        }
+
+        $chunk = function (string $type, string $data): string {
+            return pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        };
+
+        return "\x89PNG\r\n\x1a\n"
+            .$chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0))
+            .$chunk('IDAT', (string) gzcompress($raw, 6))
+            .$chunk('IEND', '');
     }
 
     /**
@@ -331,7 +397,7 @@ class DemoSeeder extends Seeder
         for ($index = 1; $index <= 12; $index++) {
             [$category, $price] = $catalog[$index % count($catalog)];
             $user = $this->account($this->personName(), "proveedor{$index}".self::DOMAIN, UserRole::Provider, 'free', $password);
-            Provider::query()->create([
+            $provider = Provider::query()->create([
                 'user_id' => $user->id,
                 'name' => "{$category} Demo {$index}",
                 'category' => $category,
@@ -341,6 +407,200 @@ class DemoSeeder extends Seeder
                 'description' => 'Proveedor ficticio para demostración.',
                 'is_active' => $index % 5 !== 0,
             ]);
+
+            if ($index <= 2) {
+                [$contents, $ext] = $this->generatedImage($index + 100);
+                $brandPath = "provider-images/{$provider->id}/marca-demo.{$ext}";
+                Storage::disk('local')->put($brandPath, $contents);
+                $provider->update(['image_path' => $brandPath]);
+            }
+            $provider->services()->createMany([
+                [
+                    'name' => "Paquete Base {$category}",
+                    'category' => $category,
+                    'description' => 'Servicio estándar incluido en cotización inicial.',
+                    'price' => $provider->price,
+                    'is_active' => true,
+                ],
+                [
+                    'name' => "Paquete Premium {$category}",
+                    'category' => $category,
+                    'description' => 'Servicio extendido con cobertura completa.',
+                    'price' => round((float) $provider->price * 1.4, 2),
+                    'is_active' => true,
+                ],
+            ]);
+        }
+    }
+
+    private function venueOwnerAccounts(string $password): void
+    {
+        $assignments = [
+            'salon1'.self::DOMAIN => Venue::query()->whereNull('user_id')->orderByDesc('capacity')->orderBy('id')->first(),
+            'salon2'.self::DOMAIN => Venue::query()->whereNull('user_id')->where('name', 'Salón Los Amates Metepec')->first(),
+            'salon3'.self::DOMAIN => Venue::query()->whereNull('user_id')->where('name', 'Salones de fiestas Alvi Toluca')->first(),
+        ];
+
+        foreach ($assignments as $email => $venue) {
+            if ($venue === null) {
+                continue;
+            }
+
+            $owner = $this->account("Encargado {$venue->name}", $email, UserRole::VenueOwner, 'free', $password);
+            $venue->update(['user_id' => $owner->id]);
+        }
+    }
+
+    private function demoProviderBookings(User $organizer, EventLifecycle $lifecycle): void
+    {
+        $providers = collect([1, 2, 3])
+            ->mapWithKeys(function (int $num): array {
+                $provider = Provider::query()
+                    ->with('services')
+                    ->whereHas('user', fn ($query) => $query->where('email', "proveedor{$num}".self::DOMAIN))
+                    ->first();
+
+                return [$num => $provider];
+            });
+
+        $provider1 = $providers->get(1);
+        $provider2 = $providers->get(2);
+        $provider3 = $providers->get(3);
+
+        $todayEvent = $organizer->events()->where('name', 'Aniversario Familia Rivera')->first();
+        $today = $lifecycle->today();
+
+        if ($todayEvent !== null) {
+            if ($provider1 !== null && $provider1->services->isNotEmpty()) {
+                $service1 = $provider1->services->first();
+                $booking1 = EventProviderBooking::query()->create([
+                    'event_id' => $todayEvent->id,
+                    'provider_id' => $provider1->id,
+                    'status' => EventProviderBooking::STATUS_PAID,
+                    'delivery_date' => $today->toDateString(),
+                    'delivery_time' => '14:00',
+                    'delivery_notes' => 'Acceso por puerta de servicio.',
+                    'confirmed_at' => now()->subDays(8),
+                    'paid_at' => now()->subDays(2),
+                    'qr_token' => (string) Str::uuid(),
+                ]);
+                $booking1->items()->create([
+                    'provider_service_id' => $service1->id,
+                    'name' => $service1->name,
+                    'description' => $service1->description,
+                    'unit_price' => $service1->price,
+                    'quantity' => 1,
+                    'added_by' => 'organizer',
+                ]);
+                $booking1->messages()->createMany([
+                    [
+                        'sender_user_id' => $organizer->id,
+                        'sender_role' => 'organizer',
+                        'body' => 'Hola, ¿pueden entregar hoy a las 14:00 hrs en Salón Los Amates?',
+                    ],
+                    [
+                        'sender_user_id' => $provider1->user_id,
+                        'sender_role' => 'provider',
+                        'body' => 'Confirmado, llegamos a las 14:00 hrs con nuestro código QR.',
+                    ],
+                ]);
+            }
+
+            if ($provider2 !== null && $provider2->services->isNotEmpty()) {
+                $service2 = $provider2->services->first();
+                $booking2 = EventProviderBooking::query()->create([
+                    'event_id' => $todayEvent->id,
+                    'provider_id' => $provider2->id,
+                    'status' => EventProviderBooking::STATUS_PAID,
+                    'delivery_date' => $today->toDateString(),
+                    'delivery_time' => '16:00',
+                    'delivery_notes' => 'Requiere toma de corriente de 220V.',
+                    'confirmed_at' => now()->subDays(7),
+                    'paid_at' => now()->subDays(2),
+                    'qr_token' => (string) Str::uuid(),
+                ]);
+                $booking2->items()->create([
+                    'provider_service_id' => $service2->id,
+                    'name' => $service2->name,
+                    'description' => $service2->description,
+                    'unit_price' => $service2->price,
+                    'quantity' => 1,
+                    'added_by' => 'organizer',
+                ]);
+            }
+
+            if ($provider3 !== null && $provider3->services->isNotEmpty()) {
+                $service3 = $provider3->services->first();
+                $booking3 = EventProviderBooking::query()->create([
+                    'event_id' => $todayEvent->id,
+                    'provider_id' => $provider3->id,
+                    'status' => EventProviderBooking::STATUS_DELIVERED,
+                    'delivery_date' => $today->toDateString(),
+                    'delivery_time' => '12:00',
+                    'delivery_notes' => 'Montaje completado en el centro.',
+                    'confirmed_at' => now()->subDays(9),
+                    'paid_at' => now()->subDays(3),
+                    'delivered_at' => now()->subHours(2),
+                    'qr_token' => (string) Str::uuid(),
+                ]);
+                $booking3->items()->create([
+                    'provider_service_id' => $service3->id,
+                    'name' => $service3->name,
+                    'description' => $service3->description,
+                    'unit_price' => $service3->price,
+                    'quantity' => 1,
+                    'added_by' => 'organizer',
+                ]);
+            }
+        }
+
+        $upcomingEvent = $organizer->events()->where('name', 'Boda de Ana y Luis')->first();
+
+        if ($upcomingEvent !== null) {
+            if ($provider1 !== null && $provider1->services->isNotEmpty()) {
+                $service1 = $provider1->services->first();
+                $pendingBooking = EventProviderBooking::query()->create([
+                    'event_id' => $upcomingEvent->id,
+                    'provider_id' => $provider1->id,
+                    'status' => EventProviderBooking::STATUS_REQUESTED,
+                    'qr_token' => (string) Str::uuid(),
+                ]);
+                $pendingBooking->items()->create([
+                    'provider_service_id' => $service1->id,
+                    'name' => $service1->name,
+                    'description' => $service1->description,
+                    'unit_price' => $service1->price,
+                    'quantity' => 1,
+                    'added_by' => 'organizer',
+                ]);
+                $pendingBooking->messages()->create([
+                    'sender_user_id' => $organizer->id,
+                    'sender_role' => 'organizer',
+                    'body' => '¡Hola! Nos gustaría cotizar mesa de postres adicional y acordar entrega.',
+                ]);
+            }
+
+            if ($provider2 !== null && $provider2->services->isNotEmpty()) {
+                $service2 = $provider2->services->first();
+                $confirmedBooking = EventProviderBooking::query()->create([
+                    'event_id' => $upcomingEvent->id,
+                    'provider_id' => $provider2->id,
+                    'status' => EventProviderBooking::STATUS_CONFIRMED,
+                    'delivery_date' => $upcomingEvent->event_date->copy()->subDay()->toDateString(),
+                    'delivery_time' => '15:00',
+                    'delivery_notes' => 'Listo para pago previo y activación de QR.',
+                    'confirmed_at' => now(),
+                    'qr_token' => (string) Str::uuid(),
+                ]);
+                $confirmedBooking->items()->create([
+                    'provider_service_id' => $service2->id,
+                    'name' => $service2->name,
+                    'description' => $service2->description,
+                    'unit_price' => $service2->price,
+                    'quantity' => 1,
+                    'added_by' => 'organizer',
+                ]);
+            }
         }
     }
 

@@ -52,6 +52,12 @@ class User extends Authenticatable
         return $this->hasOne(Provider::class);
     }
 
+    /** @return HasOne<Venue, $this> */
+    public function venue(): HasOne
+    {
+        return $this->hasOne(Venue::class);
+    }
+
     /**
      * Get the attributes that should be cast.
      *

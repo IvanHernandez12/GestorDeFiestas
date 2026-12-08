@@ -24,6 +24,7 @@ use App\Services\EventAccess;
 use App\Services\EventActivityLogger;
 use App\Services\MercadoPagoSandbox;
 use App\Services\PlanUpgradeService;
+use App\Services\ProviderBookingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -286,6 +287,7 @@ class PaymentController extends Controller
                     'is_paid' => true,
                     'mercadopago_payment_id' => (string) $payment->id,
                 ]);
+                app(ProviderBookingService::class)->markPackageBookingsPaid($eventPackage);
                 $this->logPackagePayment($eventPackage);
             }
 

@@ -154,8 +154,13 @@ test('rejects categories whose total exceeds the event guest count', function ()
     $this->assertDatabaseCount('events', 0);
 });
 
-test('requires the event date to be at least 15 days in the future', function (): void {
-    $this->travelTo(now()->setDate(2026, 11, 24)->setTime(12, 0));
+test('enforces weekday current-weekend and weekend next-monday event date limits', function (
+    string $today,
+    string $rejectedDate,
+    string $earliestAllowedDate,
+    string $expectedMessage,
+): void {
+    $this->travelTo("{$today} 18:00:00");
     $plan = Plan::query()->create([
         'name' => 'Gratuito',
         'slug' => 'free',
@@ -175,19 +180,42 @@ test('requires the event date to be at least 15 days in the future', function ()
         'max_price' => 25000,
     ]);
 
+    $this->actingAs($user)
+        ->get('/events/create')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('minEventDate', $earliestAllowedDate));
+
     $this->actingAs($user, 'sanctum')->postJson('/api/events', [
         'date_confirmed' => true,
-        'name' => 'Evento con fecha cercana',
+        'name' => 'Evento con fecha no permitida',
         'category' => 'Boda',
-        'event_date' => '2026-12-08',
+        'event_date' => $rejectedDate,
         'guest_count' => 30,
         'total_budget' => 40000,
         'venue_id' => $venue->id,
     ])->assertUnprocessable()
-        ->assertJsonPath('errors.event_date.0', 'La fecha debe ser al menos 15 días después de hoy');
+        ->assertJsonPath('errors.event_date.0', $expectedMessage);
 
     $this->assertDatabaseCount('events', 0);
-});
+
+    $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+        'date_confirmed' => true,
+        'name' => 'Evento en fecha mínima permitida',
+        'category' => 'Boda',
+        'event_date' => $earliestAllowedDate,
+        'guest_count' => 30,
+        'total_budget' => 40000,
+        'venue_id' => $venue->id,
+    ])->assertCreated()
+        ->assertJsonPath('event_date', "{$earliestAllowedDate}T00:00:00.000000Z");
+})->with([
+    'monday opens saturday of same week' => ['2026-12-07', '2026-12-11', '2026-12-12', 'La fecha del evento debe ser a partir del 12/12/2026.'],
+    'wednesday opens saturday of same week' => ['2026-12-02', '2026-12-04', '2026-12-05', 'La fecha del evento debe ser a partir del 05/12/2026.'],
+    'friday opens saturday of same week' => ['2026-12-11', '2026-12-11', '2026-12-12', 'La fecha del evento debe ser a partir del 12/12/2026.'],
+    'saturday blocks sunday and opens monday' => ['2026-12-12', '2026-12-13', '2026-12-14', 'La fecha del evento debe ser a partir del 14/12/2026.'],
+    'saturday blocks saturday itself' => ['2026-12-12', '2026-12-12', '2026-12-14', 'La fecha del evento debe ser a partir del 14/12/2026.'],
+    'sunday blocks sunday and opens monday' => ['2026-12-13', '2026-12-13', '2026-12-14', 'La fecha del evento debe ser a partir del 14/12/2026.'],
+]);
 
 test('lists only the authenticated user events', function (): void {
     $plan = Plan::query()->create([

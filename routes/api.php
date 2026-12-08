@@ -17,11 +17,14 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventInsightController;
 use App\Http\Controllers\EventPackageController;
 use App\Http\Controllers\EventPhotoController;
+use App\Http\Controllers\EventProviderBookingController;
 use App\Http\Controllers\GuestCategoryController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProviderApiController;
 use App\Http\Controllers\PublicGuestController;
 use App\Http\Controllers\VenueController;
+use App\Http\Controllers\VenueOwnerApiController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -120,6 +123,37 @@ Route::middleware(['auth:sanctum', 'role:organizer,superadmin'])->group(function
     Route::get('/events/{event}/photos', [EventPhotoController::class, 'index'])->whereNumber('event')->name('events.photos.index');
     Route::get('/events/{event}/photos/{photo}', [EventPhotoController::class, 'show'])->whereNumber(['event', 'photo'])->name('events.photos.show');
     Route::post('/events/{event}/photos', [EventPhotoController::class, 'store'])->whereNumber('event')->name('events.photos.store');
+
+    Route::get('/events/{event}/bookings', [EventProviderBookingController::class, 'index'])->whereNumber('event')->name('events.bookings.index');
+    Route::post('/events/{event}/bookings', [EventProviderBookingController::class, 'store'])->whereNumber('event')->name('events.bookings.store');
+    Route::get('/events/{event}/bookings/{booking}/messages', [EventProviderBookingController::class, 'messages'])->whereNumber(['event', 'booking'])->name('events.bookings.messages.index');
+    Route::post('/events/{event}/bookings/{booking}/messages', [EventProviderBookingController::class, 'sendMessage'])->whereNumber(['event', 'booking'])->name('events.bookings.messages.store');
+    Route::post('/events/{event}/bookings/{booking}/pay', [EventProviderBookingController::class, 'pay'])->whereNumber(['event', 'booking'])->name('events.bookings.pay');
+});
+
+Route::middleware(['auth:sanctum', 'role:provider'])->prefix('provider')->controller(ProviderApiController::class)->group(function (): void {
+    Route::get('/profile', 'profile')->name('api.provider.profile');
+    Route::patch('/profile', 'updateProfile')->name('api.provider.profile.update');
+    Route::post('/profile/image', 'updateImage')->name('api.provider.profile.image.update');
+    Route::delete('/profile/image', 'destroyImage')->name('api.provider.profile.image.destroy');
+    Route::get('/services', 'services')->name('api.provider.services.index');
+    Route::post('/services', 'storeService')->name('api.provider.services.store');
+    Route::patch('/services/{service}', 'updateService')->whereNumber('service')->name('api.provider.services.update');
+    Route::delete('/services/{service}', 'destroyService')->whereNumber('service')->name('api.provider.services.destroy');
+
+    Route::get('/bookings', 'bookings')->name('api.provider.bookings.index');
+    Route::get('/bookings/{booking}', 'showBooking')->whereNumber('booking')->name('api.provider.bookings.show');
+    Route::post('/bookings/{booking}/items', 'addBookingItem')->whereNumber('booking')->name('api.provider.bookings.items.store');
+    Route::delete('/bookings/{booking}/items/{item}', 'removeBookingItem')->whereNumber(['booking', 'item'])->name('api.provider.bookings.items.destroy');
+    Route::patch('/bookings/{booking}/confirm', 'confirmBooking')->whereNumber('booking')->name('api.provider.bookings.confirm');
+    Route::get('/bookings/{booking}/messages', 'messages')->whereNumber('booking')->name('api.provider.bookings.messages.index');
+    Route::post('/bookings/{booking}/messages', 'sendMessage')->whereNumber('booking')->name('api.provider.bookings.messages.store');
+});
+
+Route::middleware(['auth:sanctum', 'role:venue_owner'])->prefix('venue')->controller(VenueOwnerApiController::class)->group(function (): void {
+    Route::get('/events', 'events')->name('api.venue.events.index');
+    Route::get('/events/{event}', 'showEvent')->whereNumber('event')->name('api.venue.events.show');
+    Route::post('/events/{event}/scan-provider-qr', 'scanProviderQr')->whereNumber('event')->name('api.venue.events.scan-provider-qr');
 });
 Route::post('/public/guest/{qr_token}/photos', [EventPhotoController::class, 'storeFromGuest'])
     ->whereUuid('qr_token')
@@ -135,5 +169,5 @@ Route::get('/public/guest/{qr_token}/photos/{photo}', [EventPhotoController::cla
     ->name('public.guests.photos.show');
 
 Route::get('/user', function (Request $request): JsonResponse {
-    return response()->json($request->user());
+    return response()->json($request->user()?->load(['provider', 'venue']));
 })->middleware('auth:sanctum');

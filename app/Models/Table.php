@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Table extends Model
 {
     /** @var list<string> */
-    protected $fillable = ['event_id', 'guest_category_id', 'table_number', 'capacity', 'shape', 'width', 'height', 'position_x', 'position_y'];
+    protected $fillable = ['event_id', 'guest_category_id', 'table_number', 'capacity', 'shape', 'width', 'height', 'position_x', 'position_y', 'floor'];
 
     /** @return BelongsTo<Event, $this> */
     public function event(): BelongsTo
@@ -51,6 +51,7 @@ class Table extends Model
             'height' => 'integer',
             'position_x' => 'decimal:2',
             'position_y' => 'decimal:2',
+            'floor' => 'integer',
         ];
     }
 }

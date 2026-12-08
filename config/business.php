@@ -16,8 +16,6 @@ return [
 
     'timezone' => env('BUSINESS_TIMEZONE', 'America/Mexico_City'),
 
-    'min_days_ahead' => 15,
-
     'max_months_ahead' => 6,
 
     'history_days' => 15,

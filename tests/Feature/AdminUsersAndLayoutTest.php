@@ -203,18 +203,20 @@ test('every template places all tables without overlapping', function (string $t
         ->and((float) $event->tables()->max('position_x'))->toBeLessThanOrEqual(FloorPlanService::CANVAS_WIDTH - 67.0);
 })->with(FloorPlanService::TEMPLATES)->with([24, 250]);
 
-test('the main stage can move but never be removed', function (): void {
+test('the main stage can move and be removed', function (): void {
     $user = User::factory()->create();
     $event = layoutEvent($user);
     app(FloorPlanService::class)->ensureStage($event);
     $stage = $event->eventSpaces()->where('type', 'main_stage')->firstOrFail();
-    $payload = [...layoutPayload($event), 'spaces' => []];
 
-    $this->actingAs($user)->putJson("/events/{$event->id}/layout", $payload)->assertJsonValidationErrors('spaces');
-    $this->actingAs($user)->deleteJson("/events/{$event->id}/spaces/{$stage->id}")->assertUnprocessable();
     $this->actingAs($user)->patchJson("/events/{$event->id}/spaces/{$stage->id}", ['position_y' => 800])->assertOk();
-
     expect((float) $stage->fresh()->position_y)->toBe(800.0);
+
+    $payload = [...layoutPayload($event), 'spaces' => []];
+    $this->actingAs($user)->putJson("/events/{$event->id}/layout", $payload)->assertOk();
+
+    expect($event->fresh()->stage_removed)->toBeTrue()
+        ->and($event->eventSpaces()->where('type', 'main_stage')->exists())->toBeFalse();
 });
 
 test('templates never place tables over the main stage', function (string $template): void {

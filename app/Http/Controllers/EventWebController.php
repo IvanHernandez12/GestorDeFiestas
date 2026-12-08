@@ -16,15 +16,18 @@ namespace App\Http\Controllers;
 
 use App\Enums\EventPhase;
 use App\Models\Event;
+use App\Models\EventProviderBooking;
 use App\Models\GuestCategory;
 use App\Models\Plan;
 use App\Models\Table;
 use App\Models\User;
+use App\Models\Venue;
 use App\Services\EventAccess;
 use App\Services\EventActivityLogger;
 use App\Services\EventLifecycle;
 use App\Services\FloorPlanService;
 use App\Services\PlanLimitService;
+use App\Services\ProviderBookingService;
 use App\Services\TableDistributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,7 +69,7 @@ class EventWebController extends Controller
     /**
      * Muestra los detalles de un evento propio según su etapa y plan.
      */
-    public function show(Request $request, int $eventId, EventAccess $access, FloorPlanService $floorPlan): Response
+    public function show(Request $request, int $eventId, EventAccess $access, FloorPlanService $floorPlan, ProviderBookingService $bookings): Response
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -76,15 +79,26 @@ class EventWebController extends Controller
         $floorPlan->ensureStage($event);
         $event->load(['venue', 'plan', 'guestCategories', 'tables.guestCategory', 'eventSpaces', 'packages.providers']);
 
+        $providerBookings = $access->allows($event, 'viewBudget')
+            ? $event->providerBookings()
+                ->with(['provider.services', 'items', 'event.venue', 'event.user'])
+                ->latest('id')
+                ->get()
+                ->map(fn (EventProviderBooking $booking): array => $bookings->serializeBooking($booking, 'organizer'))
+                ->values()
+            : [];
+
         return Inertia::render('Events/Show', [
             'event' => $access->present($event),
+            'venues' => Venue::query()->orderBy('capacity')->get(['id', 'name', 'address', 'capacity', 'layout_preset', 'min_price']),
+            'providerBookings' => $providerBookings,
         ]);
     }
 
     /**
      * Actualiza los datos editables de un evento en planeación. La fecha nunca cambia.
      */
-    public function update(Request $request, int $eventId, TableDistributionService $tables, EventActivityLogger $logger, PlanLimitService $planLimits): JsonResponse
+    public function update(Request $request, int $eventId, TableDistributionService $tables, EventActivityLogger $logger, PlanLimitService $planLimits, FloorPlanService $floorPlan): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -97,8 +111,11 @@ class EventWebController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'event_time' => ['sometimes', 'required', 'date_format:H:i'],
             'rules' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue_id' => ['sometimes', 'nullable', 'integer', 'exists:venues,id'],
+            'custom_width_m' => ['sometimes', 'nullable', 'numeric', 'min:2', 'max:500'],
+            'custom_height_m' => ['sometimes', 'nullable', 'numeric', 'min:2', 'max:500'],
             'total_budget' => $plan->hasModule('budget')
                 ? ['sometimes', 'numeric', 'min:'.max(5000, $paid), 'max:100000000']
                 : ['prohibited'],
@@ -114,7 +131,7 @@ class EventWebController extends Controller
                 : 'El presupuesto mínimo es de $5,000.',
         ]);
 
-        DB::transaction(function () use ($event, $validated, $tables, $logger, $user, $planLimits): void {
+        DB::transaction(function () use ($event, $validated, $tables, $logger, $user, $planLimits, $floorPlan): void {
             $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $guestCount = $validated['guest_count'] ?? null;
             unset($validated['guest_count']);
@@ -130,6 +147,14 @@ class EventWebController extends Controller
                 }
             }
 
+            $venueChanged = $lockedEvent->isDirty('venue_id');
+            if ($venueChanged && $lockedEvent->venue_id !== null) {
+                $lockedEvent->custom_width_m = null;
+                $lockedEvent->custom_height_m = null;
+            } elseif (isset($validated['custom_width_m'], $validated['custom_height_m'])) {
+                $lockedEvent->venue_id = null;
+            }
+
             $lockedEvent->save();
 
             if ($guestCount !== null && (int) $guestCount !== (int) $lockedEvent->guest_count) {
@@ -140,10 +165,24 @@ class EventWebController extends Controller
                 }
             }
 
+            if ($venueChanged && $lockedEvent->venue_id !== null) {
+                $floorPlan->applyVenuePreset($lockedEvent);
+            }
+
             $logger->log($lockedEvent, 'event_updated', 'Datos del evento actualizados.', $user);
         });
 
-        return response()->json(['message' => 'Evento actualizado.']);
+        $freshEvent = $event->fresh()->load(['venue', 'tables.guestCategory', 'eventSpaces']);
+
+        return response()->json([
+            'message' => 'Evento actualizado.',
+            'venue' => $freshEvent->venue,
+            'venue_id' => $freshEvent->venue_id,
+            'custom_width_m' => $freshEvent->custom_width_m,
+            'custom_height_m' => $freshEvent->custom_height_m,
+            'tables' => $freshEvent->tables,
+            'event_spaces' => $freshEvent->eventSpaces,
+        ]);
     }
 
     /**
@@ -249,6 +288,7 @@ class EventWebController extends Controller
                 'height' => $validated['height'] ?? 76,
                 'position_x' => $validated['position_x'] ?? 0,
                 'position_y' => $validated['position_y'] ?? 0,
+                'floor' => $validated['floor'] ?? 1,
             ]);
             $floorPlan->place($lockedEvent, $table);
             $previousSeats = (int) $lockedEvent->tables()->sum('capacity');
@@ -283,7 +323,11 @@ class EventWebController extends Controller
                 $table->width = $table->height;
             }
 
-            if ($table->isDirty(['position_x', 'position_y', 'width', 'height'])) {
+            $floorChanged = $table->isDirty('floor');
+
+            if ($floorChanged) {
+                $floorPlan->place($lockedEvent, $table);
+            } elseif ($table->isDirty(['position_x', 'position_y', 'width', 'height'])) {
                 $floorPlan->assertFree($lockedEvent, $table);
             }
 
@@ -353,6 +397,7 @@ class EventWebController extends Controller
             'height' => ['sometimes', 'integer', 'min:40', 'max:200'],
             'position_x' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::CANVAS_WIDTH],
             'position_y' => ['sometimes', 'numeric', 'min:0', 'max:'.FloorPlanService::MAX_HEIGHT],
+            'floor' => ['sometimes', 'integer', 'in:1,2'],
         ];
     }
 }

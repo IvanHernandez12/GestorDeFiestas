@@ -12,9 +12,10 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AppIcon from '../../Components/AppIcon.vue';
 import AuthenticatedLayout from '../../Layouts/AuthenticatedLayout.vue';
 import LoadingSpinner from '../../Components/LoadingSpinner.vue';
+import ProviderBrandVisual from '../../Components/ProviderBrandVisual.vue';
 import StatusBadge from '../../Components/StatusBadge.vue';
 import { notify } from '../../composables/useToast';
-import { searchable } from '../../composables/text';
+import { plural, searchable } from '../../composables/text';
 
 const props = defineProps({
     event: {
@@ -28,6 +29,8 @@ const providers = ref([]);
 const availableBudget = ref(0);
 const isLoading = ref(true);
 const confirmingPackageId = ref(null);
+const requestingServiceId = ref(null);
+const expandedProviderId = ref(null);
 const errorMessage = ref('');
 const packageSearch = ref('');
 
@@ -60,9 +63,29 @@ function packageTotal(packageOption) {
 const visibleProviders = computed(() => {
     const query = searchable(packageSearch.value);
 
-    return providers.value.filter((provider) => [provider.name, provider.category, provider.description]
-        .some((value) => searchable(value).includes(query)));
+    return providers.value.filter((provider) => [
+        provider.name,
+        provider.category,
+        provider.description,
+        ...(provider.services ?? []).flatMap((service) => [service.name, service.category]),
+    ].some((value) => searchable(value).includes(query)));
 });
+
+function toggleProviderCard(providerId) {
+    expandedProviderId.value = expandedProviderId.value === providerId ? null : providerId;
+}
+
+function startingPrice(provider) {
+    const prices = (provider.services ?? [])
+        .map((service) => Number(service.price))
+        .filter((price) => Number.isFinite(price) && price > 0);
+
+    if (prices.length) {
+        return Math.min(...prices);
+    }
+
+    return Number(provider.price ?? 0);
+}
 
 const visiblePackages = computed(() => {
     const query = searchable(packageSearch.value);
@@ -138,7 +161,7 @@ async function confirmPackage(packageOption) {
     errorMessage.value = '';
 
     try {
-        const response = await fetch('/api/payments/create-preference', {
+        const response = await fetch(`/api/events/${props.event.id}/bookings`, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -148,7 +171,6 @@ async function confirmPackage(packageOption) {
                 'X-XSRF-TOKEN': getXsrfToken(),
             },
             body: JSON.stringify({
-                event_id: props.event.id,
                 package_id: packageOption.id,
                 provider_ids: packageOption.selectedProviderIds,
             }),
@@ -172,19 +194,51 @@ async function confirmPackage(packageOption) {
         }
 
         if (!response.ok) {
-            throw new Error(responseData.message ?? 'No fue posible iniciar el pago.');
+            throw new Error(responseData.message ?? 'No fue posible enviar la solicitud.');
         }
 
-        if (!responseData.init_point) {
-            throw new Error('MercadoPago no devolvió el enlace de pago de prueba.');
-        }
-
-        window.location.assign(responseData.init_point);
+        notify.success('Solicitud enviada', 'Acuerda la fecha de entrega por chat en Seguimiento antes de realizar el pago.');
+        router.visit(`/events/${props.event.id}`);
     } catch (error) {
         errorMessage.value = error.message || 'Ocurrió un problema de conexión.';
-        notify.error('No fue posible iniciar el pago', errorMessage.value);
+        notify.error('No fue posible solicitar el paquete', errorMessage.value);
     } finally {
         confirmingPackageId.value = null;
+    }
+}
+
+async function requestSingleService(serviceId) {
+    requestingServiceId.value = serviceId;
+    errorMessage.value = '';
+
+    try {
+        const response = await fetch(`/api/events/${props.event.id}/bookings`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': getXsrfToken(),
+            },
+            body: JSON.stringify({
+                provider_service_ids: [serviceId],
+            }),
+        });
+
+        const responseData = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(Object.values(responseData.errors ?? {})[0]?.[0] ?? responseData.message ?? 'No fue posible solicitar el servicio.');
+        }
+
+        notify.success('Servicio solicitado', 'El proveedor recibió tu solicitud. Abre el chat en Seguimiento.');
+        router.visit(`/events/${props.event.id}`);
+    } catch (error) {
+        errorMessage.value = error.message || 'Ocurrió un problema de conexión.';
+        notify.error('No fue posible solicitar el servicio', errorMessage.value);
+    } finally {
+        requestingServiceId.value = null;
     }
 }
 
@@ -230,7 +284,7 @@ onMounted(loadPackages);
                     <AppIcon name="search" :size="16" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input v-model="packageSearch" type="search" placeholder="Buscar paquete o proveedor…" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50">
                 </div>
-                <p class="mt-2 text-xs text-slate-500">Mostrando {{ visiblePackages.length }} de {{ packages.length }} paquetes recomendados.</p>
+                <p class="mt-2 text-xs text-slate-500">Mostrando {{ visiblePackages.length }} de {{ packages.length }} paquetes recomendados y {{ visibleProviders.length }} de {{ providers.length }} proveedores.</p>
             </div>
 
             <div v-if="isLoading" class="grid gap-5 md:grid-cols-2">
@@ -272,9 +326,9 @@ onMounted(loadPackages);
 
                     <div class="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-5">
                         <div>
-                            <p class="text-xs font-semibold text-slate-500">Precio real de referencia</p>
+                            <p class="text-xs font-semibold text-slate-500">Precio estimado de referencia</p>
                             <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950">{{ formatCurrency(packageTotal(packageOption)) }}</p>
-                            <p class="mt-1 text-xs font-medium text-blue-700">Para pruebas, se cobrará $1 MXN</p>
+                            <p class="mt-1 text-xs font-medium text-blue-700">Se paga tras acordar entrega en el chat</p>
                             <p v-if="packageTotal(packageOption) > availableBudget" class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
                                 <AppIcon name="alert-triangle" :size="12" />
                                 Supera tu presupuesto disponible
@@ -286,9 +340,9 @@ onMounted(loadPackages);
                             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:hover:translate-y-0"
                             @click="confirmPackage(packageOption)"
                         >
-                            <LoadingSpinner v-if="confirmingPackageId === packageOption.id" :size="15" label="Preparando pago" />
-                            <AppIcon v-else name="credit-card" :size="15" />
-                            {{ confirmingPackageId === packageOption.id ? 'Preparando pago…' : 'Pagar $1 MXN' }}
+                            <LoadingSpinner v-if="confirmingPackageId === packageOption.id" :size="15" label="Enviando solicitud" />
+                            <AppIcon v-else name="plus" :size="15" />
+                            {{ confirmingPackageId === packageOption.id ? 'Solicitando…' : 'Solicitar paquete' }}
                         </button>
                     </div>
                 </article>
@@ -303,23 +357,107 @@ onMounted(loadPackages);
                 <Link :href="`/events/${event.id}`" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700">Volver a mi evento</Link>
             </section>
 
-            <section v-if="!isLoading && providers.length" class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="providers-title">
-                <h2 id="providers-title" class="text-lg font-bold text-slate-950">Proveedores disponibles</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ visibleProviders.length }} de {{ providers.length }}. Contáctalos directamente; el pago en línea es por paquete.</p>
-                <ul class="mt-4 grid gap-3 md:grid-cols-2">
-                    <li v-for="provider in visibleProviders" :key="provider.id" class="rounded-2xl border border-slate-100 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="text-xs font-bold uppercase tracking-wide text-blue-600">{{ provider.category }}</p>
-                                <p class="mt-0.5 font-semibold text-slate-900">{{ provider.name }}</p>
+            <section v-if="!isLoading && providers.length" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="providers-title">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                    <div>
+                        <h2 id="providers-title" class="text-lg font-bold text-slate-950">Proveedores y servicios individuales</h2>
+                        <p class="mt-1 text-sm text-slate-500">{{ visibleProviders.length }} de {{ providers.length }} proveedores. Haz clic en una tarjeta para desplegar sus productos y precios (solo una abierta a la vez).</p>
+                    </div>
+                </div>
+
+                <div v-if="visibleProviders.length" class="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    <article
+                        v-for="provider in visibleProviders"
+                        :key="provider.id"
+                        class="group overflow-hidden rounded-2xl border bg-white transition-all duration-200"
+                        :class="expandedProviderId === provider.id
+                            ? 'border-blue-400 shadow-lg shadow-blue-950/5 ring-2 ring-blue-100'
+                            : 'border-slate-200 shadow-xs hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md'"
+                    >
+                        <button
+                            type="button"
+                            class="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                            :aria-expanded="expandedProviderId === provider.id"
+                            @click="toggleProviderCard(provider.id)"
+                        >
+                            <ProviderBrandVisual :provider="provider" height-class="h-32" />
+
+                            <div class="space-y-3 p-4">
+                                <div>
+                                    <h3 class="text-base font-bold leading-snug text-slate-950 group-hover:text-blue-700">{{ provider.name }}</h3>
+                                    <p v-if="provider.description" class="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{{ provider.description }}</p>
+                                </div>
+
+                                <div class="flex items-end justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+                                    <div>
+                                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Precio desde</p>
+                                        <p class="text-lg font-extrabold tracking-tight text-slate-950">{{ formatCurrency(startingPrice(provider)) }}</p>
+                                    </div>
+                                    <span class="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                                        {{ plural(provider.services?.length || 0, 'producto', 'productos') }}
+                                    </span>
+                                </div>
+
+                                <div class="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs font-bold" :class="expandedProviderId === provider.id ? 'text-blue-700' : 'text-slate-600'">
+                                    <span>{{ expandedProviderId === provider.id ? 'Ocultar catálogo' : 'Ver productos y precios' }}</span>
+                                    <AppIcon
+                                        name="chevron-down"
+                                        :size="16"
+                                        class="transition-transform duration-200"
+                                        :class="expandedProviderId === provider.id ? 'rotate-180 text-blue-700' : 'text-slate-400'"
+                                    />
+                                </div>
                             </div>
-                            <p class="shrink-0 text-sm font-bold text-slate-800">{{ formatCurrency(provider.price) }}</p>
+                        </button>
+
+                        <div v-if="expandedProviderId === provider.id" class="space-y-3 border-t border-slate-100 bg-slate-50/80 p-4">
+                            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                                <span v-if="provider.capacity" class="inline-flex items-center gap-1 font-medium text-slate-600">
+                                    <AppIcon name="users" :size="12" />
+                                    Hasta {{ provider.capacity }} personas
+                                </span>
+                                <span v-if="provider.capacity && provider.contact_info" aria-hidden="true">·</span>
+                                <span class="inline-flex items-center gap-1">
+                                    <AppIcon name="phone" :size="12" />
+                                    {{ provider.contact_info || 'Contacto directo al solicitar' }}
+                                </span>
+                            </p>
+
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Productos y precios</p>
+
+                            <ul v-if="provider.services?.length" class="space-y-2.5">
+                                <li v-for="service in provider.services" :key="service.id" class="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-bold text-slate-900">{{ service.name }}</p>
+                                        <p v-if="service.description" class="mt-0.5 text-xs leading-5 text-slate-500">{{ service.description }}</p>
+                                    </div>
+                                    <div class="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                                        <div>
+                                            <p class="text-base font-extrabold text-blue-700">{{ formatCurrency(service.price) }}</p>
+                                            <p v-if="Number(event.total_budget) > 0 && Number(service.price) > availableBudget" class="text-[11px] font-semibold text-rose-600">Supera tu presupuesto</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            :disabled="requestingServiceId !== null || (Number(event.total_budget) > 0 && Number(service.price) > availableBudget)"
+                                            class="shrink-0 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                                            @click="requestSingleService(service.id)"
+                                        >
+                                            {{ requestingServiceId === service.id ? 'Enviando…' : 'Solicitar' }}
+                                        </button>
+                                    </div>
+                                </li>
+                            </ul>
+
+                            <p v-else class="rounded-xl border border-dashed border-slate-200 bg-white px-3 py-3 text-xs text-slate-500">
+                                Este proveedor todavía no ha publicado productos individuales en su menú.
+                            </p>
                         </div>
-                        <p v-if="provider.description" class="mt-2 text-sm text-slate-600">{{ provider.description }}</p>
-                        <p class="mt-2 text-xs text-slate-500"><template v-if="provider.capacity">Hasta {{ provider.capacity }} personas · </template>{{ provider.contact_info || 'Sin contacto registrado' }}</p>
-                        <p v-if="Number(provider.price) > availableBudget" class="mt-1 text-xs font-semibold text-rose-600">Supera tu presupuesto disponible</p>
-                    </li>
-                </ul>
+                    </article>
+                </div>
+
+                <p v-else class="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+                    Ningún proveedor coincide con «{{ packageSearch }}».
+                </p>
             </section>
         </div>
     </AuthenticatedLayout>

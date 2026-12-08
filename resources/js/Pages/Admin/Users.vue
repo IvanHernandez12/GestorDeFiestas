@@ -23,6 +23,7 @@ const props = defineProps({
     filters: { type: Object, required: true },
     pageSizes: { type: Array, required: true },
     unlinkedProviders: { type: Array, required: true },
+    venues: { type: Array, default: () => [] },
     totals: { type: Object, required: true },
 });
 
@@ -39,6 +40,7 @@ const roleTabs = computed(() => [
     { value: '', label: 'Todas', total: accountTotal.value },
     { value: 'organizer', label: 'Organizadores', total: props.totals.organizer ?? 0 },
     { value: 'provider', label: 'Proveedores', total: props.totals.provider ?? 0 },
+    { value: 'venue_owner', label: 'Dueños de salón', total: props.totals.venue_owner ?? 0 },
     { value: 'superadmin', label: 'Administradores', total: props.totals.superadmin ?? 0 },
 ]);
 const hasFilters = computed(() => Boolean(props.filters.search || props.filters.role || props.filters.status || props.filters.events));
@@ -108,7 +110,7 @@ const viewClass = (value) => [
                 </div>
             </div>
 
-            <AccountEditor v-if="editor" :key="editorKey" :editor="editor" @close="editor = null" />
+            <AccountEditor v-if="editor" :key="editorKey" :editor="editor" :venues="venues" @close="editor = null" />
 
             <div class="flex flex-wrap gap-2" role="group" aria-label="Sección">
                 <button type="button" :class="viewClass('accounts')" :aria-pressed="view === 'accounts'" @click="view = 'accounts'">Cuentas · {{ accountTotal }}</button>

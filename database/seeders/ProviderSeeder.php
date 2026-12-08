@@ -14,8 +14,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Provider;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 
 class ProviderSeeder extends Seeder
 {
@@ -51,13 +51,20 @@ class ProviderSeeder extends Seeder
         ];
 
         foreach ($providers as $provider) {
-            DB::table('providers')->updateOrInsert(
+            $model = Provider::query()->updateOrCreate(
                 ['name' => $provider['name']],
-                array_merge($provider, [
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ])
+                $provider,
             );
+
+            if (! $model->services()->exists()) {
+                $model->services()->create([
+                    'name' => $model->name,
+                    'category' => $model->category ?: 'Servicio general',
+                    'description' => $model->description,
+                    'price' => $model->price,
+                    'is_active' => $model->is_active,
+                ]);
+            }
         }
     }
 }

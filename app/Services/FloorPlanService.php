@@ -48,20 +48,56 @@ class FloorPlanService
     public const TEMPLATES = ['banquet', 'aisle', 'horseshoe', 'dance_floor'];
 
     /**
-     * Garantiza que el evento tenga escenario principal, sin encimarlo sobre lo ya colocado.
+     * Inicializa los espacios del evento según el preset del salón (o escenario estándar)
+     * mientras el usuario no haya eliminado explícitamente el escenario principal.
      */
     public function ensureStage(Event $event): void
     {
         DB::transaction(function () use ($event): void {
             Event::query()->whereKey($event->id)->lockForUpdate()->first();
 
-            if ($event->eventSpaces()->where('type', 'main_stage')->exists()) {
+            if ($event->stage_removed || $event->eventSpaces()->exists()) {
                 return;
             }
 
-            $stage = $event->eventSpaces()->make(self::MAIN_STAGE);
-            $this->place($event, $stage);
-            $stage->save();
+            $preset = $event->venue?->layout_preset ?? 'classic';
+
+            foreach ($this->presetSpaces($preset) as $spaceData) {
+                $space = $event->eventSpaces()->make($spaceData);
+                $this->place($event, $space);
+                $space->save();
+            }
+
+            if ($preset === 'two_floors') {
+                $this->splitTablesAcrossFloors($event);
+            }
+        });
+    }
+
+    /**
+     * Reinicia los espacios y distribución cuando el usuario elige un salón desde el croquis.
+     */
+    public function applyVenuePreset(Event $event): void
+    {
+        DB::transaction(function () use ($event): void {
+            $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $locked->eventSpaces()->delete();
+            $locked->update(['stage_removed' => false, 'custom_width_m' => null, 'custom_height_m' => null]);
+            $locked->tables()->update(['floor' => 1, 'position_x' => 0, 'position_y' => 0]);
+
+            $preset = $locked->venue?->layout_preset ?? 'classic';
+
+            foreach ($this->presetSpaces($preset) as $spaceData) {
+                $space = $locked->eventSpaces()->make($spaceData);
+                $this->place($locked, $space);
+                $space->save();
+            }
+
+            if ($preset === 'two_floors') {
+                $this->splitTablesAcrossFloors($locked);
+            }
+
+            $this->arrange($locked);
         });
     }
 
@@ -149,12 +185,14 @@ class FloorPlanService
                 ...$event->eventSpaces()->orderBy('id')->get()->all(),
                 ...$this->byPriority($event),
             ];
-            $accepted = [];
+            $acceptedByFloor = [1 => [], 2 => []];
             $pending = [];
 
             foreach ($items as $item) {
-                if ($this->isPlaced($item) && $this->fits($this->box($item), $accepted)) {
-                    $accepted[] = $this->box($item);
+                $floor = (int) ($item->floor ?: 1);
+
+                if ($this->isPlaced($item) && $this->fits($this->box($item), $acceptedByFloor[$floor] ?? [])) {
+                    $acceptedByFloor[$floor][] = $this->box($item);
 
                     continue;
                 }
@@ -165,14 +203,15 @@ class FloorPlanService
             $moved = 0;
 
             foreach ($pending as $item) {
-                $spot = $this->findSpot($this->box($item), $accepted);
+                $floor = (int) ($item->floor ?: 1);
+                $spot = $this->findSpot($this->box($item), $acceptedByFloor[$floor] ?? []);
 
                 if ($spot === null) {
                     continue;
                 }
 
                 $item->update(['position_x' => $spot[0], 'position_y' => $spot[1]]);
-                $accepted[] = $this->box($item);
+                $acceptedByFloor[$floor][] = $this->box($item);
                 $moved++;
             }
 
@@ -194,7 +233,8 @@ class FloorPlanService
     {
         DB::transaction(function () use ($event, $tables, $spaces, $guests): void {
             Event::query()->whereKey($event->id)->lockForUpdate()->first();
-            $this->guardStage($event, $spaces);
+            $hasMainStage = collect($spaces)->contains(fn (array $space): bool => ($space['type'] ?? '') === 'main_stage');
+            $event->update(['stage_removed' => ! $hasMainStage]);
             $previousSeats = (int) $event->tables()->sum('capacity');
 
             $changed = [
@@ -234,50 +274,99 @@ class FloorPlanService
                 $this->centerDanceFloor($event, $halfHeight);
             }
 
-            $obstacles = $event->eventSpaces()->get()
-                ->filter(fn (EventSpace $space): bool => $this->isPlaced($space))
-                ->map(fn (EventSpace $space): array => $this->box($space))
-                ->values()
-                ->all();
+            $obstaclesByFloor = [1 => [], 2 => []];
+
+            foreach ($event->eventSpaces()->get() as $space) {
+                if ($this->isPlaced($space)) {
+                    $f = (int) ($space->floor ?: 1);
+                    $obstaclesByFloor[$f][] = $this->box($space);
+                }
+            }
+
             $slots = $this->slots($template, count($tables), $halfWidth, $halfHeight);
 
             foreach ($tables as $table) {
+                $floor = (int) ($table->floor ?: 1);
                 $box = $this->box($table);
                 $spot = null;
 
                 while ($spot === null && $slots !== []) {
                     [$x, $y] = array_shift($slots);
 
-                    if ($this->fits([...$box, 'x' => $x, 'y' => $y], $obstacles)) {
+                    if ($this->fits([...$box, 'x' => $x, 'y' => $y], $obstaclesByFloor[$floor] ?? [])) {
                         $spot = [$x, $y];
                     }
                 }
 
-                $spot ??= $this->findSpot($box, $obstacles);
+                $spot ??= $this->findSpot($box, $obstaclesByFloor[$floor] ?? []);
 
                 if ($spot === null) {
                     throw ValidationException::withMessages(['template' => 'La plantilla no cabe en el plano con los espacios actuales.']);
                 }
 
                 $table->update(['position_x' => $spot[0], 'position_y' => $spot[1]]);
-                $obstacles[] = $this->box($table);
+                $obstaclesByFloor[$floor][] = $this->box($table);
             }
         });
     }
 
     /**
-     * El escenario principal no se elimina, no cambia de tipo y no se duplica.
+     * Espacios iniciales según el preset arquitectónico de cada salón.
      *
-     * @param  list<array<string, mixed>>  $spaces
+     * @return list<array<string, mixed>>
      */
-    private function guardStage(Event $event, array $spaces): void
+    private function presetSpaces(string $preset): array
     {
-        $stageId = $event->eventSpaces()->where('type', 'main_stage')->value('id');
-        $received = collect($spaces)->where('type', 'main_stage');
+        return match ($preset) {
+            'two_floors' => [
+                ['name' => 'ESCENARIO', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 51, 'floor' => 1, 'width' => 300, 'height' => 54],
+                ['name' => 'Pista de baile', 'type' => 'dance_floor', 'position_x' => 450, 'position_y' => 270, 'floor' => 1, 'width' => 180, 'height' => 110],
+                ['name' => 'Barra Planta Alta', 'type' => 'bar', 'position_x' => 450, 'position_y' => 56, 'floor' => 2, 'width' => 240, 'height' => 56],
+            ],
+            'two_plazas' => [
+                ['name' => 'ESCENARIO CENTRAL', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 250, 'floor' => 1, 'width' => 170, 'height' => 130],
+                ['name' => 'Barra Plaza Norte', 'type' => 'bar', 'position_x' => 140, 'position_y' => 56, 'floor' => 1, 'width' => 160, 'height' => 54],
+                ['name' => 'Mesa Regalos Sur', 'type' => 'gift_table', 'position_x' => 760, 'position_y' => 56, 'floor' => 1, 'width' => 160, 'height' => 54],
+            ],
+            'center_stage' => [
+                ['name' => 'ESCENARIO CENTRAL', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 260, 'floor' => 1, 'width' => 200, 'height' => 110],
+            ],
+            'garden_terrace' => [
+                ['name' => 'ESCENARIO JARDÍN', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 51, 'floor' => 1, 'width' => 280, 'height' => 54],
+                ['name' => 'Barra Terraza', 'type' => 'bar', 'position_x' => 110, 'position_y' => 200, 'floor' => 1, 'width' => 140, 'height' => 90],
+                ['name' => 'Pista Jardín', 'type' => 'dance_floor', 'position_x' => 450, 'position_y' => 270, 'floor' => 1, 'width' => 170, 'height' => 110],
+            ],
+            'garden_l' => [
+                ['name' => 'ESCENARIO', 'type' => 'main_stage', 'position_x' => 220, 'position_y' => 54, 'floor' => 1, 'width' => 240, 'height' => 54],
+                ['name' => 'Zona de Fotos', 'type' => 'photo_zone', 'position_x' => 760, 'position_y' => 140, 'floor' => 1, 'width' => 150, 'height' => 80],
+            ],
+            'intimate' => [
+                ['name' => 'ESCENARIO ÍNTIMO', 'type' => 'main_stage', 'position_x' => 450, 'position_y' => 51, 'floor' => 1, 'width' => 220, 'height' => 50],
+            ],
+            default => [self::MAIN_STAGE + ['floor' => 1]],
+        };
+    }
 
-        if (($stageId === null && $received->isNotEmpty())
-            || ($stageId !== null && ($received->count() !== 1 || (int) ($received->first()['id'] ?? 0) !== (int) $stageId))) {
-            throw ValidationException::withMessages(['spaces' => 'El escenario principal no se puede eliminar, duplicar ni cambiar de tipo.']);
+    /**
+     * Reparte inicialmente las mesas entre Piso 1 (alta prioridad) y Piso 2 en salones de dos pisos.
+     */
+    private function splitTablesAcrossFloors(Event $event): void
+    {
+        $tables = $this->byPriority($event);
+        $total = count($tables);
+
+        if ($total < 2) {
+            return;
+        }
+
+        $firstFloorCount = (int) ceil($total * 0.6);
+
+        foreach ($tables as $index => $table) {
+            $table->update([
+                'floor' => $index < $firstFloorCount ? 1 : 2,
+                'position_x' => 0,
+                'position_y' => 0,
+            ]);
         }
     }
 
@@ -393,7 +482,7 @@ class FloorPlanService
             unset($data['id']);
             $item->fill($data);
 
-            if (! $item->exists || $item->isDirty(['position_x', 'position_y', 'width', 'height'])) {
+            if (! $item->exists || $item->isDirty(['position_x', 'position_y', 'width', 'height', 'floor'])) {
                 $changed[] = $item;
             }
 
@@ -484,9 +573,11 @@ class FloorPlanService
      */
     private function placedBoxes(Event $event, Table|EventSpace $except): array
     {
+        $floor = (int) ($except->floor ?: 1);
+
         return collect([...$event->tables()->get()->all(), ...$event->eventSpaces()->get()->all()])
             ->reject(fn (Table|EventSpace $item): bool => $item::class === $except::class && $item->getKey() === $except->getKey())
-            ->filter(fn (Table|EventSpace $item): bool => $this->isPlaced($item))
+            ->filter(fn (Table|EventSpace $item): bool => (int) ($item->floor ?: 1) === $floor && $this->isPlaced($item))
             ->map(fn (Table|EventSpace $item): array => $this->box($item))
             ->values()
             ->all();

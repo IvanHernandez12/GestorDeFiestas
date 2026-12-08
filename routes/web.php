@@ -27,6 +27,7 @@ use App\Http\Controllers\PaymentSimulationController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProviderProfileController;
 use App\Http\Controllers\PublicGuestController;
+use App\Http\Controllers\VenueWebController;
 use App\Http\Controllers\WebAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -53,6 +54,10 @@ Route::get('/invitacion/{qr_token}', [PublicGuestController::class, 'invitation'
 Route::get('/invitacion/categoria/{public_uuid}', [PublicGuestController::class, 'categoryInvitation'])
     ->whereUuid('public_uuid')
     ->name('public.invitations.category');
+
+Route::get('/providers/{provider}/image', [ProviderProfileController::class, 'image'])
+    ->whereNumber('provider')
+    ->name('providers.image');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [WebAuthController::class, 'create'])->name('login');
@@ -86,6 +91,14 @@ Route::middleware(['auth', 'role:superadmin'])->prefix('admin/messages')->contro
 Route::middleware(['auth', 'role:provider'])->controller(ProviderProfileController::class)->group(function (): void {
     Route::get('/provider/profile', 'edit')->name('provider.profile.edit');
     Route::patch('/provider/profile', 'update')->name('provider.profile.update');
+    Route::post('/provider/profile/image', 'updateImage')->name('provider.profile.image.update');
+    Route::delete('/provider/profile/image', 'destroyImage')->name('provider.profile.image.destroy');
+    Route::get('/provider/bookings', 'bookings')->name('provider.bookings.index');
+});
+
+Route::middleware(['auth', 'role:venue_owner'])->controller(VenueWebController::class)->group(function (): void {
+    Route::get('/venue/events', 'index')->name('venue.events.index');
+    Route::get('/venue/events/{event}', 'show')->whereNumber('event')->name('venue.events.show');
 });
 
 Route::middleware(['auth', 'role:organizer,superadmin'])->group(function (): void {

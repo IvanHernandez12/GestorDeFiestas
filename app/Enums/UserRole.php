@@ -18,6 +18,7 @@ enum UserRole: string
 {
     case Organizer = 'organizer';
     case Provider = 'provider';
+    case VenueOwner = 'venue_owner';
     case SuperAdmin = 'superadmin';
 
     /** Ruta de inicio de cada tipo de cuenta. */
@@ -26,6 +27,7 @@ enum UserRole: string
         return match ($this) {
             self::Organizer => '/events',
             self::Provider => '/provider/profile',
+            self::VenueOwner => '/venue/events',
             self::SuperAdmin => '/admin/users',
         };
     }

@@ -21,6 +21,7 @@ use App\Models\Plan;
 use App\Models\PlanPurchase;
 use App\Models\Provider;
 use App\Models\User;
+use App\Models\Venue;
 use App\Services\EventLifecycle;
 use App\Services\PlanLimitService;
 use App\Services\ProviderCatalog;
@@ -54,7 +55,7 @@ class AdminUserController extends Controller
         $perPage = (int) ($filters['per_page'] ?? self::PAGE_SIZES[0]);
 
         $users = User::query()
-            ->with('provider')
+            ->with(['provider', 'venue'])
             ->withCount('events')
             ->when($filters['role'] ?? null, fn ($query, string $role) => $query->where('role', $role))
             ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(
@@ -72,6 +73,7 @@ class AdminUserController extends Controller
                 ...$user->only('id', 'name', 'email', 'is_active', 'events_count'),
                 'role' => $user->role->value,
                 'provider' => $user->provider,
+                'venue' => $user->venue,
             ]);
 
         return Inertia::render('Admin/Users', [
@@ -86,6 +88,7 @@ class AdminUserController extends Controller
             ],
             'pageSizes' => self::PAGE_SIZES,
             'unlinkedProviders' => Provider::query()->whereNull('user_id')->orderBy('name')->get(),
+            'venues' => Venue::query()->orderBy('name')->get(['id', 'name', 'capacity', 'user_id']),
             'totals' => User::query()->toBase()->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role'),
         ]);
     }
@@ -95,7 +98,7 @@ class AdminUserController extends Controller
      */
     public function show(User $user, EventLifecycle $lifecycle, PlanLimitService $planLimits): Response
     {
-        $user->load('provider');
+        $user->load(['provider', 'venue']);
         $timezone = config('business.timezone');
 
         $events = $user->events()
@@ -140,9 +143,11 @@ class AdminUserController extends Controller
                 'role' => $user->role->value,
                 'created_at' => $user->created_at?->timezone($timezone)->format('d/m/Y'),
                 'provider' => $user->provider,
+                'venue' => $user->venue,
                 'packages_count' => $user->provider?->packages()->count() ?? 0,
             ],
-            'quota' => $user->role === UserRole::Provider ? null : $planLimits->eventQuota($user),
+            'venues' => Venue::query()->orderBy('name')->get(['id', 'name', 'capacity', 'user_id']),
+            'quota' => in_array($user->role, [UserRole::Provider, UserRole::VenueOwner], true) ? null : $planLimits->eventQuota($user),
             'events' => $events,
             'purchases' => $purchases,
             'totals' => [
@@ -178,6 +183,9 @@ class AdminUserController extends Controller
                     : new Provider;
                 $provider->user_id = $user->id;
                 $catalog->save($provider, $data);
+            } elseif ($user->role === UserRole::VenueOwner) {
+                $venue = Venue::query()->whereNull('user_id')->lockForUpdate()->findOrFail($data['venue_id']);
+                $venue->update(['user_id' => $user->id]);
             }
         });
 
@@ -196,8 +204,8 @@ class AdminUserController extends Controller
             throw ValidationException::withMessages(['role' => 'No puedes quitarte el acceso de superadministrador.']);
         }
 
-        if ($role === UserRole::Provider && $user->role !== UserRole::Provider && $user->events()->exists()) {
-            throw ValidationException::withMessages(['role' => 'Esta cuenta tiene eventos; crea una cuenta aparte para el proveedor.']);
+        if (in_array($role, [UserRole::Provider, UserRole::VenueOwner], true) && $user->role !== $role && $user->events()->exists()) {
+            throw ValidationException::withMessages(['role' => 'Esta cuenta tiene eventos como organizador; crea una cuenta aparte.']);
         }
 
         DB::transaction(function () use ($user, $data, $role, $catalog): void {
@@ -215,12 +223,26 @@ class AdminUserController extends Controller
             }
 
             if ($role === UserRole::Provider) {
+                $user->venue?->update(['user_id' => null]);
                 $catalog->save($user->provider ?? new Provider(['user_id' => $user->id]), $data);
 
                 return;
             }
 
+            if ($role === UserRole::VenueOwner) {
+                $user->provider?->update(['user_id' => null, 'is_active' => false]);
+                Venue::query()->where('user_id', $user->id)->where('id', '!=', (int) $data['venue_id'])->update(['user_id' => null]);
+                $venue = Venue::query()
+                    ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $user->id))
+                    ->lockForUpdate()
+                    ->findOrFail($data['venue_id']);
+                $venue->update(['user_id' => $user->id]);
+
+                return;
+            }
+
             $user->provider?->update(['user_id' => null, 'is_active' => false]);
+            $user->venue?->update(['user_id' => null]);
         });
 
         return back();
@@ -241,6 +263,7 @@ class AdminUserController extends Controller
         $this->lowercaseEmail($request);
 
         $isProvider = $request->input('role') === UserRole::Provider->value;
+        $isVenueOwner = $request->input('role') === UserRole::VenueOwner->value;
 
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -251,6 +274,19 @@ class AdminUserController extends Controller
             ...($isProvider ? [
                 ...ProviderCatalog::rules(),
                 'provider_id' => ['nullable', 'integer', Rule::exists('providers', 'id')->whereNull('user_id')],
+            ] : []),
+            ...($isVenueOwner ? [
+                'venue_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('venues', 'id')->where(function ($query) use ($user): void {
+                        $query->whereNull('user_id');
+
+                        if ($user !== null) {
+                            $query->orWhere('user_id', $user->id);
+                        }
+                    }),
+                ],
             ] : []),
         ]);
     }

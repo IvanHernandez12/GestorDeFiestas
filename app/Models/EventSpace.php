@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class EventSpace extends Model
 {
     /** @var list<string> */
-    protected $fillable = ['event_id', 'name', 'type', 'position_x', 'position_y', 'width', 'height'];
+    protected $fillable = ['event_id', 'name', 'type', 'position_x', 'position_y', 'floor', 'width', 'height'];
 
     /** @return BelongsTo<Event, $this> */
     public function event(): BelongsTo
@@ -34,6 +34,7 @@ class EventSpace extends Model
         return [
             'position_x' => 'float',
             'position_y' => 'float',
+            'floor' => 'integer',
             'width' => 'integer',
             'height' => 'integer',
         ];

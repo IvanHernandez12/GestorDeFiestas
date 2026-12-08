@@ -19,6 +19,7 @@ export function boxOf(item, isTable, x = item.x, y = item.y) {
 
     return {
         key: `${isTable ? 'table' : 'space'}-${item.id}`,
+        floor: Number(item.floor || 1),
         x,
         y,
         halfWidth: Number(item.width) / 2 + margin,
@@ -28,6 +29,7 @@ export function boxOf(item, isTable, x = item.x, y = item.y) {
 
 export function findBlocker(box, others) {
     return others.find((other) => other.key !== box.key
+        && (other.floor ?? 1) === (box.floor ?? 1)
         && Math.abs(box.x - other.x) < box.halfWidth + other.halfWidth + GAP
         && Math.abs(box.y - other.y) < box.halfHeight + other.halfHeight + GAP) ?? null;
 }

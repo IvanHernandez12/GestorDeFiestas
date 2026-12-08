@@ -22,7 +22,7 @@ use LogicException;
 class Event extends Model
 {
     /** @var list<string> */
-    protected $fillable = ['user_id', 'venue_id', 'name', 'category', 'event_date', 'guest_count', 'total_budget', 'rules', 'public_uuid', 'plan_id', 'date_confirmed_at', 'cancelled_at'];
+    protected $fillable = ['user_id', 'venue_id', 'custom_width_m', 'custom_height_m', 'stage_removed', 'name', 'category', 'event_date', 'event_time', 'guest_count', 'total_budget', 'rules', 'public_uuid', 'plan_id', 'date_confirmed_at', 'cancelled_at'];
 
     /**
      * Una fecha confirmada es irreversible.
@@ -110,12 +110,21 @@ class Event extends Model
         return $this->hasMany(Package::class);
     }
 
+    /** @return HasMany<EventProviderBooking, $this> */
+    public function providerBookings(): HasMany
+    {
+        return $this->hasMany(EventProviderBooking::class);
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'event_date' => 'date',
             'guest_count' => 'integer',
+            'custom_width_m' => 'float',
+            'custom_height_m' => 'float',
+            'stage_removed' => 'boolean',
             'total_budget' => 'decimal:2',
             'date_confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
