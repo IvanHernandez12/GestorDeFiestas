@@ -47,7 +47,7 @@ class GuestCategoryController extends Controller
         $category = DB::transaction(function () use ($user, $eventId, $validated, $tables): GuestCategory {
             $event = $user->events()->whereKey($eventId)->lockForUpdate()->firstOrFail();
             Gate::authorize('manageGuests', $event);
-            $name = trim($validated['name']);
+            $name = $this->cleanName($validated['name']);
 
             $categories = $event->guestCategories()->get();
             $this->guardName($name, $categories);
@@ -110,7 +110,7 @@ class GuestCategoryController extends Controller
 
         $category = DB::transaction(function () use ($user, $eventId, $categoryId, $validated, $tables, $logger): GuestCategory {
             [$event, $category] = $this->editableCategory($user, $eventId, $categoryId);
-            $name = trim($validated['name']);
+            $name = $this->cleanName($validated['name']);
             $this->guardName($name, $event->guestCategories()->whereKeyNot($category->id)->get());
 
             $quota = (int) $validated['guest_count'];

@@ -7,7 +7,7 @@
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 05/diciembre/2026
+ * @modificado 08/diciembre/2026
  *
  * @descripción Administra la subida y descarga de fotografías del evento.
  */
@@ -133,7 +133,7 @@ class EventPhotoController extends Controller
         Gate::authorize('viewPhotos', $event);
         abort_unless($photo->event_id === $event->id, 404);
 
-        return Storage::disk('local')->response($photo->path, $photo->original_name);
+        return Storage::disk('local')->response($photo->path, $photo->original_name, ['X-Content-Type-Options' => 'nosniff']);
     }
 
     /**

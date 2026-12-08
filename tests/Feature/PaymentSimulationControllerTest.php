@@ -117,6 +117,27 @@ class PaymentSimulationControllerTest extends TestCase
         $this->assertDatabaseHas('plan_purchases', ['event_id' => $event->id, 'to_plan_id' => $plan->id, 'amount' => 100]);
     }
 
+    public function test_confirming_a_discarded_attempt_explains_what_to_do(): void
+    {
+        config()->set('services.payments.simulation', true);
+        $user = User::factory()->create();
+        $event = $this->planningEvent($user, 'basic');
+        $package = $event->packages()->create([
+            'category' => 'Boda',
+            'name' => 'Paquete abandonado',
+            'estimated_price' => 1000,
+            'is_paid' => false,
+            'payment_reference' => (string) Str::uuid(),
+        ]);
+        $this->actingAs($user)->get("/simulate-payment?type=package&id={$package->id}")->assertOk();
+        $token = $this->app['session']->get('payment_simulation_intent.token');
+        $package->delete();
+
+        $this->actingAs($user)
+            ->post('/simulate-payment/confirm', ['type' => 'package', 'id' => $package->id, 'token' => $token])
+            ->assertSessionHasErrors('id');
+    }
+
     public function test_confirmation_token_cannot_be_reused(): void
     {
         config()->set('services.payments.simulation', true);

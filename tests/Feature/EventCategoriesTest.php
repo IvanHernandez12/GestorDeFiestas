@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 14/noviembre/2026
  *
- * @modificado 24/noviembre/2026
+ * @modificado 08/diciembre/2026
  *
  * @descripción Comprueba el reglamento y la distribución por categorías al crear eventos.
  */
@@ -357,6 +359,20 @@ class EventCategoriesTest extends TestCase
             ],
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('guest_categories.1.color');
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/events', [
+            'date_confirmed' => true,
+            'name' => 'Nombre reservado con espacios',
+            'category' => 'Boda',
+            'event_date' => '2027-05-10',
+            'guest_count' => 10,
+            'total_budget' => 50000,
+            'venue_id' => $venue->id,
+            'guest_categories' => [
+                ['name' => '  Categoria   general ', 'guest_count' => 5, 'priority' => 1],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('guest_categories.0.name');
     }
 
     public function test_assigns_non_repeating_fallback_colors_when_partially_omitted(): void

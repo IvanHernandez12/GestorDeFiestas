@@ -150,3 +150,34 @@ test('a seat cannot be given to a guest who declined', function (): void {
 
     expect($guest->refresh()->table_id)->toBeNull();
 });
+
+test('the reserved name cannot be sneaked in with extra spaces', function (): void {
+    $event = managedEvent();
+    $category = categoryOf($event);
+
+    $this->actingAs($event->user)
+        ->patchJson("/api/events/{$event->id}/categories/{$category->id}", ['name' => 'Categoría   General', 'guest_count' => 10])
+        ->assertJsonValidationErrors('name');
+});
+
+test('changing a quota back and forth does not split tables into small pieces', function (): void {
+    $event = managedEvent();
+    $category = categoryOf($event);
+
+    foreach ([1, 24, 3, 20, 2, 10] as $quota) {
+        $this->actingAs($event->user)
+            ->patchJson("/api/events/{$event->id}/categories/{$category->id}", ['name' => 'Familia', 'guest_count' => $quota])
+            ->assertOk();
+    }
+
+    expect((int) $event->tables()->sum('capacity'))->toBe(24)
+        ->and($event->tables()->count())->toBeLessThanOrEqual(5);
+});
+
+test('the same person cannot register twice by changing spaces or capitals', function (): void {
+    $event = managedEvent();
+    $uuid = categoryOf($event)->public_uuid;
+
+    $this->postJson("/api/public/category/{$uuid}/register", ['name' => 'José Pérez', 'email' => 'jose@example.test'])->assertCreated();
+    $this->postJson("/api/public/category/{$uuid}/register", ['name' => 'JOSÉ   PÉREZ', 'email' => 'JOSE@example.test'])->assertJsonValidationErrors('name');
+});

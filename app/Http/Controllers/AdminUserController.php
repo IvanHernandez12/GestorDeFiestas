@@ -43,16 +43,14 @@ class AdminUserController extends Controller
      */
     public function index(Request $request): Response
     {
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'role' => ['nullable', Rule::enum(UserRole::class)],
-            'status' => ['nullable', Rule::in(['active', 'inactive'])],
-            'events' => ['nullable', Rule::in(['with', 'without'])],
-            'sort' => ['nullable', Rule::in(['name', 'recent', 'events'])],
-            'per_page' => ['nullable', 'integer', Rule::in(self::PAGE_SIZES)],
-        ]);
-        $sort = $filters['sort'] ?? 'name';
-        $perPage = (int) ($filters['per_page'] ?? self::PAGE_SIZES[0]);
+        $filters = [
+            'search' => $this->searchTerm($request, 'search'),
+            'role' => $this->queryChoice($request, 'role', array_column(UserRole::cases(), 'value')),
+            'status' => $this->queryChoice($request, 'status', ['active', 'inactive']),
+            'events' => $this->queryChoice($request, 'events', ['with', 'without']),
+        ];
+        $sort = $this->queryChoice($request, 'sort', ['name', 'recent', 'events']) ?? 'name';
+        $perPage = (int) ($this->queryChoice($request, 'per_page', array_map('strval', self::PAGE_SIZES)) ?? self::PAGE_SIZES[0]);
 
         $users = User::query()
             ->with(['provider', 'venue'])

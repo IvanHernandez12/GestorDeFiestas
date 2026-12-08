@@ -244,7 +244,7 @@ class PublicGuestController extends Controller
             return Guest::query()->create([
                 'event_id' => $lockedCategory->event_id,
                 'category_id' => $lockedCategory->id,
-                'name' => $validated['name'],
+                'name' => $this->cleanName($validated['name']),
                 'email' => $validated['email'] ?? null,
                 'qr_token' => (string) Str::uuid(),
                 'status' => Guest::STATUS_PENDING,
@@ -395,7 +395,7 @@ class PublicGuestController extends Controller
      */
     private function isAlreadyRegistered(GuestCategory $category, string $name, ?string $email): bool
     {
-        $normalize = fn (?string $value): string => mb_strtolower(trim((string) $value));
+        $normalize = fn (?string $value): string => mb_strtolower($this->cleanName((string) $value));
 
         return $category->guests()->get(['name', 'email'])->contains(
             fn (Guest $guest): bool => $normalize($guest->name) === $normalize($name)
