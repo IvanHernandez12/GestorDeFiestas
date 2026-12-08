@@ -9,7 +9,7 @@
  *
  * @creado 02/diciembre/2026
  *
- * @modificado 05/diciembre/2026
+ * @modificado 08/diciembre/2026
  *
  * @descripción Verifica las etapas del evento, los permisos por plan y la subida de plan.
  */
@@ -288,4 +288,16 @@ test('hides another users album', function (): void {
     $event = lifecycleEvent(User::factory()->create(), 'advanced');
 
     $this->actingAs(User::factory()->create(), 'sanctum')->getJson("/api/events/{$event->id}/photos")->assertNotFound();
+});
+
+test('serves album photos without letting the browser sniff another type', function (): void {
+    Storage::fake('local');
+    $user = User::factory()->create();
+    $event = lifecycleEvent($user, 'advanced');
+    Storage::disk('local')->put('event-photos/fiesta.png', 'png');
+    $photo = $event->photos()->create(['path' => 'event-photos/fiesta.png', 'original_name' => 'fiesta.png', 'size' => 3]);
+
+    $this->actingAs($user)->get("/events/{$event->id}/photos/{$photo->id}")
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
 });

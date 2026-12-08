@@ -57,8 +57,19 @@ test('the account list filters by status and events and sorts by events', functi
         ->assertInertia(fn (AssertableInertia $page) => $page->where('users.data.0.name', 'Beto')->where('users.per_page', 25));
 });
 
-test('the account list rejects an unknown page size', function (): void {
-    $this->actingAs(superAdmin())->get('/admin/users?per_page=5000')->assertSessionHasErrors('per_page');
+test('unknown list filters are ignored instead of redirecting', function (string $query): void {
+    $admin = superAdmin();
+    $this->actingAs($admin)->get("/admin/users?{$query}");
+
+    $this->actingAs($admin)->get("/admin/users?{$query}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('users.per_page', 10)->where('filters.role', ''));
+})->with(['per_page=5000', 'role=root&sort=x', 'search[]=a&status[]=b']);
+
+test('unknown guest filters on the event detail are ignored', function (): void {
+    $event = eventOf(User::factory()->create());
+
+    $this->actingAs(superAdmin())->get("/admin/users/{$event->user_id}/events/{$event->id}?guest_status=x&guest_search[]=y")->assertOk();
 });
 
 test('a superadmin sees an account with its events', function (): void {

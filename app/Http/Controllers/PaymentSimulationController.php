@@ -135,7 +135,15 @@ class PaymentSimulationController extends Controller
                 ->whereKey($validated['id'])
                 ->whereHas('event', fn ($query) => $query->where('user_id', $user->id))
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+
+            // Elegir otros proveedores descarta el intento anterior sin pagar.
+            if (! $purchase instanceof Package) {
+                throw ValidationException::withMessages([
+                    'id' => 'Este intento de pago ya no es válido. Vuelve a elegir tus proveedores.',
+                ]);
+            }
+
             Gate::authorize('managePackages', $purchase->event);
 
             if ($purchase->is_paid) {

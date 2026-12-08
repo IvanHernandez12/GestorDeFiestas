@@ -178,11 +178,31 @@ class TableDistributionService
                 }
             }
 
+            $remaining = $this->growPartialTables($category, $remaining);
+
             if ($remaining > 0) {
                 $this->addTables($event, $category, $remaining);
                 $this->floorPlan->arrange($event);
             }
         });
+    }
+
+    /**
+     * Agrega sillas a las mesas incompletas de la categoría y devuelve las que aún faltan.
+     */
+    private function growPartialTables(GuestCategory $category, int $seats): int
+    {
+        foreach ($category->tables()->where('capacity', '<', self::TABLE_CAPACITY)->orderBy('table_number')->get() as $table) {
+            if ($seats === 0) {
+                break;
+            }
+
+            $added = min(self::TABLE_CAPACITY - (int) $table->capacity, $seats);
+            $table->update(['capacity' => (int) $table->capacity + $added]);
+            $seats -= $added;
+        }
+
+        return $seats;
     }
 
     /**
@@ -249,6 +269,10 @@ class TableDistributionService
 
         if ($venueCapacity > 0) {
             $missing = min($missing, $venueCapacity - (int) $event->tables()->sum('capacity'));
+        }
+
+        if ($missing > 0) {
+            $missing = $this->growPartialTables($category, $missing);
         }
 
         if ($missing > 0) {

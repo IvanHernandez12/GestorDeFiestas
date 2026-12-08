@@ -25,7 +25,6 @@ use App\Models\Provider;
 use App\Models\User;
 use App\Services\EventLifecycle;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,10 +35,10 @@ class AdminEventController extends Controller
      */
     public function show(Request $request, User $user, Event $event, EventLifecycle $lifecycle): Response
     {
-        $filters = $request->validate([
-            'guest_search' => ['nullable', 'string', 'max:100'],
-            'guest_status' => ['nullable', Rule::in(Guest::statuses())],
-        ]);
+        $filters = [
+            'guest_search' => $this->searchTerm($request, 'guest_search'),
+            'guest_status' => $this->queryChoice($request, 'guest_status', Guest::statuses()),
+        ];
 
         $event->load(['venue', 'plan']);
         $phase = $lifecycle->phaseFor($event);

@@ -5,9 +5,11 @@
  *
  * @autor Ivan Hernandez Hinojosa
  *
+ * @asistencia Claude (IA)
+ *
  * @creado 13/noviembre/2026
  *
- * @modificado 05/diciembre/2026
+ * @modificado 08/diciembre/2026
  *
  * @descripción Lista, crea y muestra eventos del usuario autenticado.
  */
@@ -116,7 +118,7 @@ class EventController extends Controller
             $seenColors = [];
 
             foreach ($categories as $index => $category) {
-                $normalizedName = mb_strtolower(trim((string) ($category['name'] ?? '')));
+                $normalizedName = mb_strtolower($this->cleanName((string) ($category['name'] ?? '')));
 
                 if ($normalizedName === '') {
                     $validator->errors()->add("guest_categories.{$index}.name", 'El nombre de cada categoría es obligatorio.');
@@ -204,7 +206,7 @@ class EventController extends Controller
                 }
 
                 $event->guestCategories()->create([
-                    'name' => trim((string) $guestCategory['name']),
+                    'name' => $this->cleanName((string) $guestCategory['name']),
                     'guest_count' => $guestCategory['guest_count'],
                     'priority' => $guestCategory['priority'] ?? $index + 1,
                     'color' => $color,
